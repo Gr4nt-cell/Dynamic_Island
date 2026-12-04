@@ -297,7 +297,14 @@ class IslandAccessibilityService : AccessibilityService() {
         }
         @android.annotation.SuppressLint("MissingPermission")
         override fun showCall() {
-            runCatching { getSystemService(android.telecom.TelecomManager::class.java).showInCallScreen(false) }
+            val telecom = getSystemService(android.telecom.TelecomManager::class.java)
+            val shown = runCatching { telecom.showInCallScreen(false); true }.getOrDefault(false)
+            if (!shown) {
+                // No phone permission or the dialer refused: open the default phone app instead.
+                val dialer = runCatching { telecom.defaultDialerPackage }.getOrNull()
+                val intent = dialer?.let { packageManager.getLaunchIntentForPackage(it) } ?: Intent(Intent.ACTION_DIAL)
+                runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
         }
         override fun openSettings(action: String) {
             runCatching { startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

@@ -385,7 +385,8 @@ fun IslandRoot(
                         detectTapGestures(
                             onTap = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                (ev as? OngoingEvent)?.let { Island.bringToFront(it.kind) }
+                                if (ev is CallInfo) actions.showCall()
+                                else (ev as? OngoingEvent)?.let { Island.bringToFront(it.kind) }
                             },
                             onLongPress = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -423,6 +424,8 @@ fun IslandRoot(
                             val p = currentPrimary
                             when {
                                 p is NoteEvent -> { actions.open(p.intent); Island.dismiss(p.id) }
+                                // A tap on a call (compact or expanded) goes straight to the call screen.
+                                p is CallInfo -> { actions.showCall(); if (!p.ringing) Island.collapse() }
                                 // Tap on empty space in the expanded island opens the activity's app.
                                 expandedNow && p != null -> { openTarget(p, actions); Island.collapse() }
                                 p.expandedSize() != null -> Island.expand()
