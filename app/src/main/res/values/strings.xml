@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Island</string>
+    <string name="a11y_description">Draws the dynamic island at the top of the screen. It also notices when an assistant (Gemini, Google Assistant) is on screen to show the Siri/Gemini card, and while an outgoing call is dialling it reads the dialer\'s call timer so the island timer starts when the call is answered. Nothing is collected or sent anywhere.</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Only window-state events from assistant apps (for the Siri/Gemini card) are delivered.
+  While an outgoing call is dialling, the service temporarily widens this to spot the dialer's
+  call timer, then narrows it again.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:packageNames="com.google.android.googlequicksearchbox,com.google.android.apps.bard,com.miui.voiceassist,com.samsung.android.bixby.agent,com.amazon.dee.app,com.gr4nt.island"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows"
+    android:notificationTimeout="300"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/a11y_description" />

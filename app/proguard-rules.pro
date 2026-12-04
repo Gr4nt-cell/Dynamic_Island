@@ -1,0 +1,1 @@
+-keep class com.gr4nt.island.service.** { *; }

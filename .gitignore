@@ -1,0 +1,14 @@
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+*.log
+
+# Signing material never goes in this public repo
+keystore/
+*.jks
+*.keystore
+keystore.properties
