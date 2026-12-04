@@ -433,4 +433,4 @@ fun SettingsPreview() {
 
 private fun granted(ctx: Context, p: String) = ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
-private object BuildConfigLite { const val VERSION = "1.3.4" }
+private object BuildConfigLite { const val VERSION = "1.3.5" }
