@@ -8,13 +8,15 @@ import androidx.core.graphics.drawable.toBitmap
 import com.gr4nt.island.core.Config
 import com.gr4nt.island.core.DownloadInfo
 import com.gr4nt.island.core.Kind
+import com.gr4nt.island.core.MapsInfo
 import com.gr4nt.island.core.OngoingEvent
 
 /**
- * Turns ongoing browser downloads into the original's download card. Everything HyperOS
- * Super Island already shows is left to it (see [isSuperIslandContent]).
+ * Turns ongoing notifications into the original's activity cards: navigation and browser
+ * downloads. Everything else HyperOS Super Island shows is left to it ([isSuperIslandContent]).
  */
 object NotificationParsers {
+    private val MAPS = setOf("com.google.android.apps.maps", "com.waze", "com.here.app.maps")
     private val BROWSERS = setOf(
         "com.android.providers.downloads", "com.android.chrome", "org.mozilla.firefox", "com.brave.browser",
         "com.opera.browser", "com.opera.mini.native", "com.microsoft.emmx", "com.sec.android.app.sbrowser",
@@ -30,13 +32,20 @@ object NotificationParsers {
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = ex.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         val sub = ex.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty()
+        val channel = n.channelId.orEmpty().lowercase()
         val max = ex.getInt(Notification.EXTRA_PROGRESS_MAX)
         val indeterminate = ex.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)
         val progress = if (max > 0 && !indeterminate) ex.getInt(Notification.EXTRA_PROGRESS) / max.toFloat() else null
         val ongoing = sbn.isOngoing
 
-        // Timers, stopwatches, recorders, navigation, ride/delivery, Xiaomi Share and anything
-        // with a Super Island payload are shown by HyperOS itself, so they're not parsed here.
+        // ---- Navigation (Island's card; the LSPosed module holds back Super Island's) ----
+        if (pkg in MAPS && ongoing && cfg.maps && (n.category == Notification.CATEGORY_NAVIGATION || "navigation" in channel)) {
+            val arrow = runCatching { n.getLargeIcon()?.loadDrawable(ctx)?.toBitmap(96, 96) }.getOrNull()
+            return Parsed(Kind.MAPS, MapsInfo(distance = title, instruction = text, eta = sub, arrow = arrow, intent = n.contentIntent))
+        }
+
+        // Timers, stopwatches, recorders, ride/delivery, Xiaomi Share and anything else with a
+        // Super Island payload are shown by HyperOS itself, so they're not parsed here.
         if (isSuperIslandContent(sbn)) return null
 
         // ---- Downloads ----

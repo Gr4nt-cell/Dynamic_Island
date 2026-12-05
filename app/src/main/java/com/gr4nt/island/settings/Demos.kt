@@ -6,12 +6,17 @@ import com.gr4nt.island.core.AdbInfo
 import com.gr4nt.island.core.AssistantInfo
 import com.gr4nt.island.core.AssistantKind
 import com.gr4nt.island.core.BluetoothEvent
+import com.gr4nt.island.core.CallInfo
 import com.gr4nt.island.core.DndEvent
 import com.gr4nt.island.core.DownloadInfo
+import com.gr4nt.island.core.FaceIdEvent
+import com.gr4nt.island.core.FaceIdStatus
 import com.gr4nt.island.core.HeadphonesEvent
 import com.gr4nt.island.core.HotspotInfo
 import com.gr4nt.island.core.Island
+import com.gr4nt.island.core.LockEvent
 import com.gr4nt.island.core.LowBatteryEvent
+import com.gr4nt.island.core.MapsInfo
 import com.gr4nt.island.core.NoteEvent
 import com.gr4nt.island.core.OngoingEvent
 import com.gr4nt.island.core.RingerEvent
@@ -32,15 +37,19 @@ object Demos {
 
     val all: List<Pair<String, () -> Unit>> = listOf(
         "Stack (3 activities)" to {
-            ongoing(DownloadInfo("demo", "Island-1.7.0.apk", 0.42f, "7.8 MB of 18.6 MB", null, null, null, false))
+            ongoing(MapsInfo("250 m", "Turn left onto Oxford St", "12 min · 4.2 km", null, null))
+            ongoing(DownloadInfo("demo", "Island-1.7.1.apk", 0.42f, "7.8 MB of 18.6 MB", null, null, null, false))
             ongoing(VpnInfo(now() - 300_000))
-            ongoing(HotspotInfo(now() - 600_000))
         },
         "Two activities" to {
-            ongoing(DownloadInfo("demo", "Island-1.7.0.apk", 0.42f, "7.8 MB of 18.6 MB", null, null, null, false))
+            ongoing(MapsInfo("250 m", "Turn left onto Oxford St", "12 min · 4.2 km", null, null))
             ongoing(VpnInfo(now() - 300_000))
         },
         "Notification" to { Island.show(NoteEvent(id(), "demo", "Messages", "Ama", "Are we still on for tonight? 🎉", null, null)) },
+        "Incoming Call" to { ongoing(CallInfo(incoming = true, ringing = true, number = "+233 20 000 0000", name = "Kwame", answeredAt = null)) },
+        "Outgoing Call (dialling)" to { ongoing(CallInfo(incoming = false, ringing = false, number = null, name = "Kwame", answeredAt = null)) },
+        "Call in progress" to { ongoing(CallInfo(incoming = true, ringing = false, number = null, name = "Kwame", answeredAt = now() - 83_000)) },
+        "Maps Navigation" to { ongoing(MapsInfo("250 m", "Turn left onto Oxford St", "12 min · 4.2 km · 22:14", null, null)) },
         "Download" to { ongoing(DownloadInfo("demo", "Island-1.1.0.apk", 0.42f, "7.8 MB of 18.6 MB", null, null, null, false)) },
         "Siri" to { ongoing(AssistantInfo(AssistantKind.SIRI, "demo", now())) },
         "Gemini" to { ongoing(AssistantInfo(AssistantKind.GEMINI, "demo", now())) },
@@ -54,5 +63,16 @@ object Demos {
         "Headphones" to { Island.show(HeadphonesEvent(id(), "AirPods Pro", true, 82)) },
         "Wi-Fi" to { Island.show(WifiEvent(id(), true)) },
         "Bluetooth" to { Island.show(BluetoothEvent(id(), true)) },
+        "Unlock" to { Island.show(LockEvent(id(), unlocked = true)) },
+        "Face ID (success)" to {
+            val e = FaceIdEvent(id(), FaceIdStatus.SCANNING)
+            Island.show(e)
+            main.postDelayed({ Island.replace(e.copy(status = FaceIdStatus.UNLOCKED)) }, 2_200)
+        },
+        "Face ID (not recognised)" to {
+            val e = FaceIdEvent(id(), FaceIdStatus.SCANNING)
+            Island.show(e)
+            main.postDelayed({ Island.replace(e.copy(status = FaceIdStatus.FAILED)) }, 2_200)
+        },
     )
 }

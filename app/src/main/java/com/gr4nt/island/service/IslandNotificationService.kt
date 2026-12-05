@@ -87,6 +87,7 @@ class IslandNotificationService : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        if (sbn.key == CallScreen.key) CallScreen.clear()
         tracked[sbn.key]?.let { untrack(sbn.key, it, finished = it == Kind.DOWNLOAD) }
     }
 
@@ -178,6 +179,7 @@ class IslandNotificationService : NotificationListenerService() {
     // ---------------- Notifications ----------------
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        CallScreen.capture(sbn)
         if (track(sbn)) return
         if (!Prefs.config.value.notifications || sbn.packageName == packageName) return
         val n = sbn.notification

@@ -11,11 +11,26 @@ sealed interface IslandEvent
  * Ongoing activities, in priority order (first = most important), matching the original's
  * routing: a call beats everything, the toggle-style states (VPN, hotspot, flashlight) come last.
  */
-enum class Kind { ASSISTANT, DOWNLOAD, MUSIC, VPN, HOTSPOT, ADB }
+enum class Kind { CALL, ASSISTANT, MAPS, DOWNLOAD, MUSIC, VPN, HOTSPOT, ADB }
 
 sealed interface OngoingEvent : IslandEvent { val kind: Kind }
 
 // ---------------------------------------------------------------- ongoing
+
+data class CallInfo(
+    val incoming: Boolean,
+    val ringing: Boolean,
+    val number: String?,
+    val name: String?,
+    /** When the call was answered. Null while ringing or while an outgoing call is still dialling. */
+    val answeredAt: Long?,
+    val muted: Boolean = false,
+    val speaker: Boolean = false,
+) : OngoingEvent {
+    override val kind get() = Kind.CALL
+    val dialling get() = !incoming && answeredAt == null
+    val label get() = name ?: number ?: if (incoming) "Unknown" else "Call"
+}
 
 data class MusicInfo(
     val pkg: String,
@@ -42,6 +57,16 @@ data class HotspotInfo(val since: Long) : OngoingEvent {
 
 data class VpnInfo(val since: Long) : OngoingEvent {
     override val kind get() = Kind.VPN
+}
+
+data class MapsInfo(
+    val distance: String,
+    val instruction: String,
+    val eta: String,
+    val arrow: Bitmap?,
+    val intent: PendingIntent?,
+) : OngoingEvent {
+    override val kind get() = Kind.MAPS
 }
 
 data class DownloadInfo(
@@ -133,3 +158,18 @@ data class BluetoothEvent(override val id: Long, val on: Boolean) : TransientEve
     override val autoExpand get() = false
 }
 
+data class LockEvent(override val id: Long, val unlocked: Boolean) : TransientEvent {
+    override val durationMs get() = 1_600L
+    override val autoExpand get() = false
+}
+
+enum class FaceIdStatus { SCANNING, UNLOCKED, FAILED }
+
+data class FaceIdEvent(override val id: Long, val status: FaceIdStatus) : TransientEvent {
+    override val durationMs get() = when (status) {
+        FaceIdStatus.SCANNING -> 8_000L
+        FaceIdStatus.UNLOCKED -> 1_500L
+        FaceIdStatus.FAILED -> 1_800L
+    }
+    override val autoExpand get() = status == FaceIdStatus.SCANNING
+}

@@ -13,7 +13,8 @@ import com.gr4nt.island.service.IslandAccessibilityService
 
 /**
  * Talks to the LSPosed module in System UI ([com.gr4nt.island.xposed.SuperIslandHook]).
- * The HyperOS media island is held back only while Island runs and shows music itself.
+ * HyperOS's music, call, face unlock and navigation islands are held back only while Island runs
+ * and shows those itself.
  */
 object SuperIslandBridge {
     const val AUTHORITY = "com.gr4nt.island.bridge"
@@ -26,14 +27,26 @@ object SuperIslandBridge {
 
     fun shouldReplace(): Boolean {
         val cfg = Prefs.config.value
-        return cfg.hideSuperIslandMedia && cfg.music && cfg.enabled && IslandAccessibilityService.isRunning()
+        return cfg.hideSuperIslandMedia && cfg.enabled && IslandAccessibilityService.isRunning()
+    }
+
+    /** Which Super Island islands Island stands in for (keys match the System UI hook). */
+    fun flags(): Bundle {
+        val cfg = Prefs.config.value
+        return Bundle().apply {
+            putBoolean(EXTRA_REPLACE, shouldReplace())
+            putBoolean("media", cfg.music)
+            putBoolean("call", cfg.calls)
+            putBoolean("face", cfg.faceId || cfg.lock)
+            putBoolean("nav", cfg.maps)
+        }
     }
 
     /** Tell System UI right away (it also re-checks on its own every 15 s). */
     fun notify(ctx: Context) {
         runCatching {
             ctx.sendBroadcast(
-                Intent(ACTION_STATE).setPackage("com.android.systemui").putExtra(EXTRA_REPLACE, shouldReplace()),
+                Intent(ACTION_STATE).setPackage("com.android.systemui").putExtras(flags()),
                 PERMISSION,
             )
         }
@@ -43,7 +56,7 @@ object SuperIslandBridge {
         lastSeenBySystemUi != 0L && SystemClock.elapsedRealtime() - lastSeenBySystemUi < 60_000
 }
 
-/** Answers System UI's "should the Super Island media island be held back?" question. */
+/** Answers System UI's "which Super Island islands should be held back?" question. */
 class SuperIslandBridgeProvider : ContentProvider() {
     override fun onCreate(): Boolean {
         context?.let { Prefs.init(it) }
@@ -56,7 +69,7 @@ class SuperIslandBridgeProvider : ContentProvider() {
         val caller = callingPackage
         if (caller != null && caller != "com.android.systemui" && caller != context?.packageName) return null
         SuperIslandBridge.lastSeenBySystemUi = SystemClock.elapsedRealtime()
-        return Bundle().apply { putBoolean(SuperIslandBridge.EXTRA_REPLACE, SuperIslandBridge.shouldReplace()) }
+        return SuperIslandBridge.flags()
     }
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null

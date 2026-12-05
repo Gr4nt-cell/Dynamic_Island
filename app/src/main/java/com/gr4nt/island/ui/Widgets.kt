@@ -229,6 +229,18 @@ fun ProgressRing(progress: Float, color: Color, modifier: Modifier, stroke: Dp =
     }
 }
 
+/** StatusBadgePulsing (m5/be): a ring that grows 1→2× and fades 0.6→0 every 1.2 s. */
+@Composable
+fun PulseBehind(color: Color, size: Dp, content: @Composable () -> Unit) {
+    val t = rememberInfiniteTransition(label = "badge")
+    val scale by t.animateFloat(1f, 2f, infiniteRepeatable(tween(Spec.BADGE_PULSE_MS)), label = "PulseScale")
+    val alpha by t.animateFloat(0.6f, 0f, infiniteRepeatable(tween(Spec.BADGE_PULSE_MS)), label = "PulseAlpha")
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale; this.alpha = alpha }.clip(CircleShape).background(color))
+        content()
+    }
+}
+
 /** Siri orb: a rotating multicolour sweep with a soft glow. */
 @Composable
 fun SiriOrb(size: Dp, colors: List<Color> = IOS.SiriColors, speedMs: Int = 2400) {

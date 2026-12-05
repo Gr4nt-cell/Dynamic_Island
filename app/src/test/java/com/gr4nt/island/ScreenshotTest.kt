@@ -40,10 +40,13 @@ class ScreenshotTest {
     @get:Rule val rule = createComposeRule()
 
     private val noop = object : IslandActions {
+        override fun answer() {}
+        override fun hangUp() {}
         override fun media(token: android.media.session.MediaSession.Token, action: String) {}
         override fun open(intent: android.app.PendingIntent?) {}
         override fun openApp(pkg: String?) {}
         override fun openSettings(action: String) {}
+        override fun showCall() {}
         override fun lowPower(on: Boolean) {}
         override fun canToggleLowPower() = true
         override fun isLowPower() = false
@@ -55,7 +58,7 @@ class ScreenshotTest {
         val k = if (expanded && e is MusicInfo) Spec.MUSIC_CARD_SCALE else 1f
         val (w0, h0) = if (expanded) e.expandedSize()!! else e.compactWidth(cfg) to e.compactHeight(cfg)
         val w = w0 * k; val h = h0 * k
-        val r = if (expanded) 44f else h / 2
+        val r = if (expanded) (if (e is FaceIdEvent) 36f else 44f) else h / 2
         val accent = accentFor(e)
         Column {
             Box(
@@ -80,6 +83,12 @@ class ScreenshotTest {
             music("Ocean Eyes", 0xFF00C6FF.toInt(), 0xFF0047AB.toInt()) to true,
             music("Forest Rain", 0xFF7CFF4F.toInt(), 0xFF0B5D1E.toInt()) to true,
             music("Ocean Eyes", 0xFF00C6FF.toInt(), 0xFF0047AB.toInt()) to false,
+            CallInfo(true, true, "+233 20 000 0000", "Kwame", null) to true,
+            CallInfo(false, false, null, "Kwame", null) to false,
+            CallInfo(true, false, null, "Kwame", now - 83_000) to false,
+            CallInfo(true, false, null, "Kwame", now - 83_000) to true,
+            CallInfo(true, false, null, "Kwame", now - 83_000, muted = true) to true,
+            MapsInfo("250 m", "Turn left onto Oxford St", "12 min · 4.2 km", null, null) to true,
             DownloadInfo("k", "Island.apk", 0.42f, "7.8 of 18.6 MB", null, null, null, false) to true,
             AssistantInfo(AssistantKind.GEMINI, "g", now) to true,
             AssistantInfo(AssistantKind.SIRI, "s", now) to true,
@@ -95,6 +104,8 @@ class ScreenshotTest {
             HeadphonesEvent(1, "AirPods Pro", true, 82) to false,
             HeadphonesEvent(1, "AirPods Pro", true, 82) to true,
             WifiEvent(1, true) to false,
+            FaceIdEvent(1, FaceIdStatus.SCANNING) to true,
+            FaceIdEvent(1, FaceIdStatus.UNLOCKED) to false,
         )
         rule.setContent {
             Column(Modifier.background(Color(0xFF6E6E73)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -169,6 +180,7 @@ class ScreenshotTest {
             BluetoothEvent(1, true) to false,
             HeadphonesEvent(1, "AirPods Pro", true, 82) to false,
             HeadphonesEvent(1, "AirPods Pro", true, 42) to true,
+            LockEvent(1, false) to false,
         )
         rule.setContent {
             Column(Modifier.background(Color(0xFF6E6E73)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -183,7 +195,7 @@ class ScreenshotTest {
         renderRoot("stack", listOf(16L, 64L, 120L, 200L, 2000L)) {
             Island.set(Kind.VPN, VpnInfo(now - 300_000))
             Island.set(Kind.HOTSPOT, HotspotInfo(now - 600_000))
-            Island.set(Kind.ADB, AdbInfo("192.168.1.24"))
+            Island.set(Kind.MAPS, MapsInfo("250 m", "Turn left", "12 min", null, null))
             Island.set(Kind.DOWNLOAD, DownloadInfo("k", "a.apk", 0.4f, "", null, null, null, false))
         }
     }
@@ -191,7 +203,7 @@ class ScreenshotTest {
     @Test fun two() {
         val now = System.currentTimeMillis()
         renderRoot("two", listOf(2000L)) {
-            Island.set(Kind.DOWNLOAD, DownloadInfo("k", "a.apk", 0.4f, "", null, null, null, false))
+            Island.set(Kind.MAPS, MapsInfo("250 m", "Turn left", "12 min", null, null))
             Island.set(Kind.VPN, VpnInfo(now))
         }
     }
@@ -199,7 +211,7 @@ class ScreenshotTest {
     @Test fun swap() {
         val now = System.currentTimeMillis()
         renderRoot("swap", listOf(75L, 200L, 350L, 500L, 700L, 950L, 4000L)) {
-            Island.set(Kind.DOWNLOAD, DownloadInfo("k", "a.apk", 0.4f, "", null, null, null, false))
+            Island.set(Kind.MAPS, MapsInfo("250 m", "Turn left", "12 min", null, null))
             Island.set(Kind.VPN, VpnInfo(now))
             rule.mainClock.advanceTimeBy(2000)
             Island.bringToFront(Kind.VPN)

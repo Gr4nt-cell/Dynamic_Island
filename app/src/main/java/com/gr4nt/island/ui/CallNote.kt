@@ -72,18 +72,134 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gr4nt.island.R
+import com.gr4nt.island.core.CallInfo
 import com.gr4nt.island.core.NoteEvent
 import kotlinx.coroutines.delay
 
-// Colours of the original's notification card (m5/ej, p5/x, p5/z3).
+// Colours of the original's call and notification cards (m5/l1, m5/ej, p5/x, p5/z3).
+private val CallGreen = Color(0xFF34C759)
+private val EndRed = Color(0xFFFF3B30)
 private val Gray = Color(0xFF8E8E93)
 private val Key = Color(0xFF2C2C2E)
+private val KeyDisabled = Color(0xFF202022)
 private val ReplyBg = Color(0xFF0A2E5C)        // x.f23622d
 private val ReplyText = Color(0xFF2E96FF)      // x.f23623e
 private val FieldBg = Color(0xFF1C1C1E)        // x.f23625g
 private val SendOn = Color(0xFF0A84FF)         // x.f23619a
 
+private fun callStatus(c: CallInfo, now: Long): String = when {
+    c.ringing -> "mobile"
+    c.answeredAt == null -> "Calling…"
+    else -> formatDuration(now - c.answeredAt)
+}
+
 private fun initial(name: String) = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?"
+
+// ================================================================= call
+
+/** Compact call (m5/l1.f): green handset 13 dp + timer 15 sp on the left, live audio waveform (l1.U) on the right. */
+@Composable
+fun CallCompact(c: CallInfo) {
+    val now = rememberNow(c.answeredAt != null)
+    Compact(
+        left = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (c.ringing) PulseBehind(CallGreen, 18.dp) { CallGlyph() } else CallGlyph()
+                Text(
+                    if (c.ringing) c.label else callStatus(c, now),
+                    color = if (c.answeredAt != null || c.ringing) CallGreen else Gray,
+                    fontSize = 15.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontFeatureSettings = "tnum"), modifier = Modifier.width(if (c.ringing) 92.dp else 70.dp),
+                )
+            }
+        },
+        right = { CallWave(active = c.answeredAt != null || c.ringing) },
+    )
+}
+
+@Composable
+private fun CallGlyph() = Icon(painterResource(R.drawable.ic_call_apple_compact), null, Modifier.size(13.dp), tint = CallGreen)
+
+/** Green audio bars that move while the call is live (l1.U → l1.g: 15 bars scaled to a 14 dp height). */
+@Composable
+private fun CallWave(active: Boolean, bars: Int = 5) {
+    val t = rememberInfiniteTransition(label = "callWave")
+    val phase by t.animateFloat(0f, 6.2832f, infiniteRepeatable(tween(1100), RepeatMode.Restart), label = "phase")
+    Canvas(Modifier.size(24.dp, 14.dp)) {
+        val w = 2.6.dp.toPx()
+        val gap = (size.width - bars * w) / (bars - 1)
+        for (i in 0 until bars) {
+            val k = if (active) 0.35f + 0.65f * ((kotlin.math.sin(phase + i * 1.3f) + 1f) / 2f) else 0.25f
+            val h = size.height * k
+            drawRoundRect(
+                CallGreen, Offset(i * (w + gap), (size.height - h) / 2), Size(w, h), CornerRadius(w / 2, w / 2),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CallAvatar(label: String, size: androidx.compose.ui.unit.Dp = 44.dp) {
+    Box(Modifier.size(size).clip(CircleShape).background(Key), contentAlignment = Alignment.Center) {
+        Text(initial(label), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Name block (m5/l1.I): "mobile" 13 sp #8E8E93 over the name, 19 sp bold. */
+@Composable
+private fun CallName(c: CallInfo, now: Long, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.Center) {
+        Text(
+            callStatus(c, now), color = if (c.answeredAt != null) CallGreen else Gray, fontSize = 13.sp,
+            fontWeight = FontWeight.Normal, maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"),
+        )
+        Text(c.label, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun CallExpanded(c: CallInfo, actions: IslandActions) {
+    val now = rememberNow(c.answeredAt != null)
+    if (c.answeredAt == null || c.ringing) {
+        // Ringing / dialling (m5/l1.J + l1.H): padding 16×10, decline and accept as 48 dp circles, 12 dp apart.
+        Row(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            CallAvatar(c.label)
+            Spacer(Modifier.width(10.dp))
+            CallName(c, now, Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                RoundButton(painterResource(R.drawable.ic_apple_call_end), EndRed, 48.dp, 22.dp, desc = "Decline") { actions.hangUp() }
+                if (c.ringing) PulseBehind(CallGreen, 48.dp) {
+                    RoundButton(painterResource(R.drawable.ic_phone_ios), CallGreen, 48.dp, 22.dp, desc = "Accept") { actions.answer() }
+                }
+            }
+        }
+        return
+    }
+    // Answered (m5/l1.Z): name and timer, then Speaker · Video Off · Microphone · End Call as 46 dp circles.
+    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 14.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CallAvatar(c.label, 40.dp)
+            Spacer(Modifier.width(10.dp))
+            CallName(c, now, Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            val speakerBg by animateColorAsState(if (c.speaker) Color.White else Key, label = "speaker")
+            RoundButton(painterResource(R.drawable.ic_apple_speaker), speakerBg, 46.dp, 22.dp, if (c.speaker) Color.Black else Color.White, "Speaker") {
+                actions.speaker(!c.speaker)
+            }
+            Box(Modifier.size(46.dp).clip(CircleShape).background(KeyDisabled), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_apple_video_off), "Video Off", Modifier.size(21.dp), tint = Color.White.copy(alpha = 0.36f))
+            }
+            val micBg by animateColorAsState(if (c.muted) Color.White else Key, label = "mic")
+            RoundButton(
+                painterResource(if (c.muted) R.drawable.ic_apple_mic_off else R.drawable.ic_apple_mic),
+                micBg, 46.dp, 22.dp, if (c.muted) Color.Black else Color.White, "Microphone",
+            ) { actions.mute(!c.muted) }
+            RoundButton(painterResource(R.drawable.ic_apple_call_end), EndRed, 46.dp, 20.dp, desc = "End Call") { actions.hangUp() }
+        }
+    }
+}
 
 // ================================================================= notification
 

@@ -19,14 +19,16 @@ data class Snapshot(
     /** Nothing to show for a while: the island has shrunk into the camera. */
     val idleHidden: Boolean = false,
 ) {
+    val call get() = ongoing[Kind.CALL] as CallInfo?
     val music get() = ongoing[Kind.MUSIC] as MusicInfo?
 
-    /** The activity stack, front first. */
+    /** The activity stack, front first. A ringing call always wins. */
     fun ordered(): List<OngoingEvent> {
         val list = ongoing.values.sortedBy { e ->
             val i = stackOrder.indexOf(e.kind)
             if (i >= 0) i else 100 + e.kind.ordinal
         }.toMutableList()
+        call?.takeIf { it.ringing }?.let { list.remove(it); list.add(0, it) }
         return list
     }
 
@@ -51,6 +53,7 @@ data class Snapshot(
         val p = primary() ?: return false
         if (p.expandedSize() == null) return false
         return when {
+            p is CallInfo && p.ringing -> true
             p is TransientEvent && p.autoExpand -> true
             else -> userExpanded
         }
@@ -78,6 +81,8 @@ object Island {
 
     fun get(kind: Kind): OngoingEvent? = _state.value.ongoing[kind]
 
+    fun setCall(call: CallInfo?) = set(Kind.CALL, call)
+    fun updateCall(f: (CallInfo) -> CallInfo) = _state.value.call?.let { set(Kind.CALL, f(it)) }
     fun setMusic(music: MusicInfo?) = set(Kind.MUSIC, music)
 
     /** Transients whose timeout is paused (a notification being replied to). */
@@ -122,7 +127,7 @@ object Island {
     /** Rotate the stack: +1 brings the next activity to the front, -1 the previous one. */
     fun cycle(direction: Int) = _state.update { s ->
         val kinds = s.ordered().map { it.kind }
-        if (kinds.size < 2) return@update s
+        if (kinds.size < 2 || s.call?.ringing == true) return@update s
         val rotated = if (direction > 0) kinds.drop(1) + kinds.first() else listOf(kinds.last()) + kinds.dropLast(1)
         s.copy(stackOrder = rotated, userExpanded = false)
     }

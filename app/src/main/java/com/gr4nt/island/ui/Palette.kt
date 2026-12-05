@@ -7,12 +7,17 @@ import com.gr4nt.island.core.AdbInfo
 import com.gr4nt.island.core.AssistantInfo
 import com.gr4nt.island.core.AssistantKind
 import com.gr4nt.island.core.BluetoothEvent
+import com.gr4nt.island.core.CallInfo
 import com.gr4nt.island.core.DndEvent
 import com.gr4nt.island.core.DownloadInfo
+import com.gr4nt.island.core.FaceIdEvent
+import com.gr4nt.island.core.FaceIdStatus
 import com.gr4nt.island.core.HeadphonesEvent
 import com.gr4nt.island.core.HotspotInfo
 import com.gr4nt.island.core.IslandEvent
+import com.gr4nt.island.core.LockEvent
 import com.gr4nt.island.core.LowBatteryEvent
+import com.gr4nt.island.core.MapsInfo
 import com.gr4nt.island.core.MusicInfo
 import com.gr4nt.island.core.NoteEvent
 import com.gr4nt.island.core.RingerEvent
@@ -39,6 +44,9 @@ object IOS {
 
     // From the original app
     val CallGreen = Color(0xFF34C759)       // m5/l1, m5/be
+    val FaceGreen = Color(0xFF32D74B)       // m5/qc
+    val FaceLaser = Color(0xFF86F597)       // m5/qc
+    val StopwatchOrange = Color(0xFFFFAC38) // m5/l1
     val DndPurple = Color(0xFF8A5AE9)       // m5/be
     val WifiBlue = Color(0xFF2E82E3)        // m5/be
     val BtBlue = Color(0xFF0091EA)          // m5/be
@@ -103,9 +111,11 @@ fun secondAccentFor(e: IslandEvent): Color = when (e) {
 
 /** Each activity's colour, like iOS Live Activities. */
 fun accentFor(e: IslandEvent): Color = when (e) {
+    is CallInfo -> IOS.CallGreen
     is MusicInfo -> accentOf(e.art, IOS.Pink)
     is HotspotInfo -> IOS.Green
     is VpnInfo -> IOS.Blue
+    is MapsInfo -> IOS.Blue
     is DownloadInfo -> if (e.completed) IOS.Green else IOS.Blue
     is AssistantInfo -> if (e.type == AssistantKind.GEMINI) Color(0xFF9B72CB) else IOS.Purple
     is AdbInfo -> IOS.Mint
@@ -116,4 +126,6 @@ fun accentFor(e: IslandEvent): Color = when (e) {
     is HeadphonesEvent -> IOS.Cyan
     is WifiEvent -> IOS.WifiBlue
     is BluetoothEvent -> IOS.BtBlue
+    is LockEvent -> if (e.unlocked) IOS.Green else Color.White
+    is FaceIdEvent -> if (e.status == FaceIdStatus.FAILED) IOS.Red else IOS.FaceGreen
 }

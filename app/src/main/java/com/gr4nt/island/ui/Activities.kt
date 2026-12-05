@@ -83,6 +83,7 @@ import com.gr4nt.island.core.BluetoothEvent
 import com.gr4nt.island.core.DndEvent
 import com.gr4nt.island.core.HeadphonesEvent
 import com.gr4nt.island.core.HotspotInfo
+import com.gr4nt.island.core.LockEvent
 import com.gr4nt.island.core.LowBatteryEvent
 import com.gr4nt.island.core.RingerEvent
 import com.gr4nt.island.core.RingerMode
@@ -92,7 +93,7 @@ import com.gr4nt.island.core.WifiEvent
 import kotlinx.coroutines.delay
 
 // Exact values from the original cards: m5/l1.D/E (hotspot), m5/im (VPN), p5/j/k (ADB), m5/t (battery),
-// m5/be (status pills + headphones).
+// m5/be (status pills + headphones), m5/qc (lock).
 
 private val HotspotGreen = Color(0xFF32D74B)
 private val Gray = Color(0xFF8E8E93)
@@ -379,6 +380,37 @@ fun BluetoothCompact(e: BluetoothEvent) = StatusPill(
     { Glyph(R.drawable.ic_activity_bluetooth, if (e.on) Color(0xFF2E82E3) else Gray, 20.dp) },
     if (e.on) "On" else "Off", if (e.on) Color(0xFF2E82E3) else Gray, pulse = e.on,
 )
+
+@Composable
+fun LockCompact(e: LockEvent) = Compact(
+    left = { LockGlyph(e.unlocked, 1f) },
+    right = {},
+)
+
+/** Padlock whose shackle lifts and swings open (qc: rotationY 0 → 180, shackleOffset 2.4 dp). */
+@Composable
+private fun LockGlyph(unlocked: Boolean, scale: Float) {
+    val color by animateColorAsState(if (unlocked) Color(0xFF00C853) else Color.White, tween(250), label = "lockColor")
+    val rotY by animateFloatAsState(if (unlocked) 180f else 0f, spring(0.75f, 200f), label = "rotationY")
+    val lift by animateFloatAsState(if (unlocked) 2.4f else 0f, spring(0.7f, 300f), label = "shackleOffset")
+    Canvas(Modifier.size((13 * scale).dp, (17 * scale).dp)) {
+        val w = size.width; val h = size.height
+        val bodyTop = h * 0.45f
+        drawRoundRect(color, Offset(0f, bodyTop), Size(w, h - bodyTop), CornerRadius(w * 0.2f))
+        val sw = w * 0.17f
+        val sx = w * 0.18f; val sWidth = w * 0.64f
+        val lifted = lift.dp.toPx()
+        run {
+            val p = Path().apply {
+                moveTo(sx + sWidth, bodyTop - lifted)
+                lineTo(sx + sWidth, h * 0.28f - lifted)
+                cubicTo(sx + sWidth, h * 0.02f - lifted, sx, h * 0.02f - lifted, sx, h * 0.28f - lifted)
+                if (rotY < 90f) lineTo(sx, bodyTop - lifted) else lineTo(sx, h * 0.36f - lifted)
+            }
+            drawPath(p, color, style = Stroke(sw))
+        }
+    }
+}
 
 // ================================================================= headphones (m5/be.e–h)
 

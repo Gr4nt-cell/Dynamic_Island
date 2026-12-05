@@ -145,6 +145,13 @@ class MainActivity : ComponentActivity() {
 
 private enum class Page(val title: String) { HOME("Island"), APPEARANCE("Appearance"), ACTIVITIES("Live Activities"), ROOT("Root"), TRY("Try It") }
 
+private val PHONE_PERMS = arrayOf(
+    Manifest.permission.READ_PHONE_STATE,
+    Manifest.permission.READ_CALL_LOG,
+    Manifest.permission.READ_CONTACTS,
+    Manifest.permission.ANSWER_PHONE_CALLS,
+    Manifest.permission.PROCESS_OUTGOING_CALLS,
+)
 
 @Composable
 private fun App(tick: Int) {
@@ -247,9 +254,11 @@ private fun Setup(tick: Int) {
     var permTick by remember { mutableIntStateOf(0) }
     val a11y = IslandAccessibilityService.isRunning()
     val listener = NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
+    val phone = remember(tick, permTick) { PHONE_PERMS.all { granted(ctx, it) } }
     val bt = remember(tick, permTick) { granted(ctx, Manifest.permission.BLUETOOTH_CONNECT) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         permTick++
+        IslandAccessibilityService.onPermissionsChanged()
     }
     val c = LocalIos.current
     fun status(on: Boolean) = if (on) "On" else "Off"
@@ -261,6 +270,8 @@ private fun Setup(tick: Int) {
             onClick = { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
         ListRow("Music & Notifications", Icons.Rounded.Notifications, IOS.Red, value = status(listener), valueColor = if (listener) c.green else null, chevron = true,
             onClick = { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })
+        ListRow("Calls", Icons.Rounded.Call, IOS.CallGreen, value = status(phone), valueColor = if (phone) c.green else null, chevron = true,
+            onClick = { launcher.launch(PHONE_PERMS) })
         ListRow("Bluetooth", Icons.Rounded.Bluetooth, IOS.BtBlue, subtitle = "Headphones battery, Bluetooth on/off", value = status(bt), valueColor = if (bt) c.green else null, chevron = true,
             onClick = { launcher.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT)) })
         ListRow("App Info", Icons.Rounded.Info, IOS.Gray, chevron = true, last = true,
@@ -298,11 +309,13 @@ private fun LazyListScope.appearance() {
 private data class Act(val title: String, val key: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val color: Color, val get: (Config) -> Boolean)
 
 private val ACTIVITY_GROUPS = listOf(
-    "Media & Notifications" to listOf(
+    "Media & Calls" to listOf(
         Act("Music", "music", Icons.Rounded.MusicNote, IOS.Pink) { it.music },
+        Act("Calls", "calls", Icons.Rounded.Call, IOS.CallGreen) { it.calls },
         Act("Notifications", "notifications", Icons.Rounded.NotificationsActive, IOS.Red) { it.notifications },
     ),
     "Live" to listOf(
+        Act("Maps Navigation", "maps", Icons.Rounded.Navigation, IOS.Blue) { it.maps },
         Act("Downloads", "downloads", Icons.Rounded.Download, IOS.Blue) { it.downloads },
         Act("Siri & Gemini", "assistant", Icons.Rounded.AutoAwesome, IOS.Purple) { it.assistant },
     ),
@@ -321,6 +334,10 @@ private val ACTIVITY_GROUPS = listOf(
         Act("Ring / Silent", "ringer", Icons.Rounded.NotificationsOff, IOS.Orange) { it.ringer },
         Act("Do Not Disturb", "dnd", Icons.Rounded.DarkMode, IOS.DndPurple) { it.dnd },
     ),
+    "Lock Screen" to listOf(
+        Act("Lock & Unlock", "lock", Icons.Rounded.Lock, IOS.Gray) { it.lock },
+        Act("Face ID Animation", "face_id", Icons.Rounded.Face, IOS.FaceGreen) { it.faceId },
+    ),
 )
 
 private fun LazyListScope.activities() {
@@ -328,8 +345,9 @@ private fun LazyListScope.activities() {
         item(header) {
             val cfg by Prefs.config.collectAsState()
             val footer = when (header) {
-                "Media & Notifications" -> "Calls, timers, stopwatches, recorders, charging, flashlight, Face ID, navigation, ride and delivery tracking and Xiaomi Share are left to HyperOS Super Island, so the two never overlap."
+                "Media & Calls" -> "Timers, stopwatches, recorders, charging, the flashlight, ride and delivery tracking and Xiaomi Share are left to HyperOS Super Island, so the two never overlap."
                 "Live" -> "Siri & Gemini appear while an assistant is on screen."
+                "Lock Screen" -> "Face ID plays the scan when the screen wakes on a secure lock screen, then unlocks or shakes."
                 else -> null
             }
             Section(header, footer) {
@@ -382,8 +400,8 @@ private fun LazyListScope.root() {
         var restarting by remember { mutableStateOf(false) }
         Section(
             "HyperOS Super Island",
-            if (moduleActive) "Super Island keeps its own activities. Only its music island is held back while Island shows music, " +
-                "and it comes back by itself whenever Island isn't running. Restart System UI once after enabling the module in LSPosed."
+            if (moduleActive) "Super Island keeps its own activities. Its music, call, face unlock and navigation islands are held back " +
+                "while Island shows those, and come back by themselves whenever Island isn't running. Restart System UI once after enabling the module in LSPosed."
             else "Enable Island in LSPosed, tick System UI and Island in its scope, then restart System UI (or reboot) and come back here.",
         ) {
             ListRow(
@@ -391,7 +409,7 @@ private fun LazyListScope.root() {
                 value = if (moduleActive) "Active" else "Not active",
                 valueColor = if (moduleActive) c.green else null,
             )
-            ToggleRow("Use Island for Music", cfg.hideSuperIslandMedia, Icons.Rounded.MusicNote, IOS.Pink, enabled = moduleActive) {
+            ToggleRow("Use Island Instead", cfg.hideSuperIslandMedia, Icons.Rounded.Widgets, IOS.Orange, subtitle = "Music, calls, face unlock and navigation", enabled = moduleActive) {
                 Prefs.putBoolean("hide_super_island_media", it)
                 com.gr4nt.island.bridge.SuperIslandBridge.notify(ctx)
             }
