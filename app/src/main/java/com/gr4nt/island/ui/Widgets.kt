@@ -186,9 +186,6 @@ fun formatDuration(ms: Long): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
-/** Countdowns round up so "0:00" only shows when it's actually done. */
-fun formatCountdown(ms: Long) = formatDuration(((ms + 999) / 1000) * 1000)
-
 // ---------------------------------------------------------------- graphics
 
 /** Equalizer bars, stepped ~9×/s so music doesn't keep the display drawing every frame. */
@@ -230,50 +227,6 @@ fun ProgressRing(progress: Float, color: Color, modifier: Modifier, stroke: Dp =
         drawArc(track, 0f, 360f, false, Offset(inset, inset), sz, style = Stroke(sw))
         drawArc(color, -90f, 360f * p, false, Offset(inset, inset), sz, style = Stroke(sw, cap = StrokeCap.Round))
     }
-}
-
-/** Battery glyph (m5/b0 battery-charging-bolt): outline, fill and optional bolt. */
-@Composable
-fun BatteryGlyph(level: Int, fill: Color, modifier: Modifier, bolt: Boolean = false) {
-    Canvas(modifier) {
-        val nub = size.width * 0.08f
-        val bodyW = size.width - nub - size.width * 0.03f
-        val r = size.height * 0.28f
-        val stroke = size.height * 0.08f
-        drawRoundRect(Color(0x66FFFFFF), Offset.Zero, Size(bodyW, size.height), CornerRadius(r), style = Stroke(stroke))
-        val inset = stroke * 1.6f
-        val fw = (bodyW - inset * 2) * (level.coerceIn(0, 100) / 100f)
-        drawRoundRect(fill, Offset(inset, inset), Size(fw, size.height - inset * 2), CornerRadius(r * 0.6f))
-        drawRoundRect(Color(0x66FFFFFF), Offset(size.width - nub, size.height * 0.32f), Size(nub, size.height * 0.36f), CornerRadius(nub / 2))
-        if (bolt) {
-            val cx = bodyW / 2; val h = size.height
-            val path = Path().apply {
-                moveTo(cx + h * 0.08f, h * 0.12f); lineTo(cx - h * 0.22f, h * 0.56f); lineTo(cx - h * 0.02f, h * 0.56f)
-                lineTo(cx - h * 0.1f, h * 0.88f); lineTo(cx + h * 0.22f, h * 0.44f); lineTo(cx + h * 0.02f, h * 0.44f); close()
-            }
-            drawPath(path, Color.White)
-        }
-    }
-}
-
-/** StatusBadgePulsing (m5/be): a ring that grows 1→2× and fades 0.6→0 every 1.2 s. */
-@Composable
-fun PulseBehind(color: Color, size: Dp, content: @Composable () -> Unit) {
-    val t = rememberInfiniteTransition(label = "badge")
-    val scale by t.animateFloat(1f, 2f, infiniteRepeatable(tween(Spec.BADGE_PULSE_MS)), label = "PulseScale")
-    val alpha by t.animateFloat(0.6f, 0f, infiniteRepeatable(tween(Spec.BADGE_PULSE_MS)), label = "PulseAlpha")
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale; this.alpha = alpha }.clip(CircleShape).background(color))
-        content()
-    }
-}
-
-/** Blinking recording dot. */
-@Composable
-fun RecDot(color: Color = IOS.Red, size: Dp = 8.dp) {
-    val t = rememberInfiniteTransition(label = "rec")
-    val a by t.animateFloat(1f, 0.25f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "recAlpha")
-    Box(Modifier.size(size).graphicsLayer { alpha = a }.clip(CircleShape).background(color))
 }
 
 /** Siri orb: a rotating multicolour sweep with a soft glow. */

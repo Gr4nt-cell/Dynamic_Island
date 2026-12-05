@@ -36,13 +36,9 @@ import com.gr4nt.island.core.Prefs
 import com.gr4nt.island.core.Snapshot
 import com.gr4nt.island.core.Spec
 import com.gr4nt.island.core.computeLayout
-import com.gr4nt.island.events.CallMonitor
 import com.gr4nt.island.events.SystemEvents
 import com.gr4nt.island.events.ConnectivityEvents
-import com.gr4nt.island.events.LockEvents
-import com.gr4nt.island.events.RecordingMonitor
 import com.gr4nt.island.root.PowerActions
-import com.gr4nt.island.root.OutgoingCallProbe
 import com.gr4nt.island.root.PopupBlocker
 import com.gr4nt.island.root.RootShell
 import com.gr4nt.island.ui.IslandActions
@@ -70,15 +66,10 @@ class IslandAccessibilityService : AccessibilityService() {
 
     private lateinit var system: SystemEvents
     private lateinit var connectivity: ConnectivityEvents
-    private lateinit var lock: LockEvents
-    private lateinit var recording: RecordingMonitor
-    private lateinit var calls: CallMonitor
-    private lateinit var probe: OutgoingCallProbe
 
     private val landscape = MutableStateFlow(false)
     private val geometry = MutableStateFlow(Geometry())
     private var shownLayout: IslandLayout? = null
-    private var dialWatch = false
     private var popupsBlocked = false
 
     // ---------------- lifecycle ----------------
@@ -87,21 +78,16 @@ class IslandAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         Prefs.init(this)
         wm = getSystemService(WindowManager::class.java)
-        setEventWatch(false)
+        setEventWatch()
 
         system = SystemEvents(this).also { it.start() }
         connectivity = ConnectivityEvents(this).also { it.start() }
-        lock = LockEvents(this).also { it.start() }
-        recording = RecordingMonitor(this).also { it.start() }
-        probe = OutgoingCallProbe(scope) { at -> calls.markAnswered(at) }
-        calls = CallMonitor(this, scope) { dialling -> onDialling(dialling) }
-        calls.start()
 
         landscape.value = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         geometry.value = measure()
         addOverlay()
 
-        // Re-check root silently if it worked before (needed for the outgoing-call probe).
+        // Re-check root silently if it worked before (needed for the popup blocker).
         scope.launch(Dispatchers.IO) {
             if (Prefs.raw.getBoolean("root_ok", false)) RootShell.check()
         }
@@ -118,8 +104,6 @@ class IslandAccessibilityService : AccessibilityService() {
                 popupsBlocked = block && ok
             }
         }
-        // Start the call listener once the phone permission arrives.
-        scope.launch { Prefs.config.collect { if (it.calls) calls.start() } }
         // Size/offset sliders move the island live.
         scope.launch {
             Prefs.config.map { listOf(it.widthDp, it.heightDp, it.offsetXDp, it.offsetYDp) }.distinctUntilChanged()
@@ -127,7 +111,7 @@ class IslandAccessibilityService : AccessibilityService() {
         }
         instance = this
         scope.launch {
-            Prefs.config.map { it.replaceSuperIsland to it.enabled }.distinctUntilChanged()
+            Prefs.config.map { Triple(it.hideSuperIslandMedia, it.music, it.enabled) }.distinctUntilChanged()
                 .collect { com.gr4nt.island.bridge.SuperIslandBridge.notify(this@IslandAccessibilityService) }
         }
     }
@@ -147,18 +131,14 @@ class IslandAccessibilityService : AccessibilityService() {
         if (tornDown) return
         tornDown = true
         instance = null
-        // Give HyperOS its Super Island back while Island isn't running.
+        // Give HyperOS its music island back while Island isn't running.
         com.gr4nt.island.bridge.SuperIslandBridge.notify(applicationContext)
         if (popupsBlocked) {
             // Give the system its popups back when the island stops.
             Thread { PopupBlocker.apply(applicationContext, false) }.start()
         }
-        if (::calls.isInitialized) calls.stop()
-        if (::probe.isInitialized) probe.stop()
         if (::system.isInitialized) system.stop()
         if (::connectivity.isInitialized) connectivity.stop()
-        if (::lock.isInitialized) lock.stop()
-        if (::recording.isInitialized) recording.stop()
         assistantPoll?.let { scopeJobCancel(it) }
         owner.destroy()
         host?.let { runCatching { wm.removeView(it) } }
@@ -286,10 +266,6 @@ class IslandAccessibilityService : AccessibilityService() {
     // ---------------- actions from the UI ----------------
 
     private val actions = object : IslandActions {
-        override fun answer() = calls.answer()
-        override fun hangUp() = calls.hangUp()
-        override fun torch(on: Boolean) = system.setTorch(on)
-        override fun torchLevel(level: Int) = system.setTorchLevel(level)
         override fun media(token: android.media.session.MediaSession.Token, action: String) {
             val c = runCatching { MediaController(this@IslandAccessibilityService, token) }.getOrNull() ?: return
             val t = c.transportControls
@@ -315,20 +291,6 @@ class IslandAccessibilityService : AccessibilityService() {
             packageManager.getLaunchIntentForPackage(pkg)?.let {
                 runCatching { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
-        }
-        override fun showCall() {
-            CallScreen.open(this@IslandAccessibilityService)
-            Island.collapse()
-        }
-        override fun mute(on: Boolean) {
-            runCatching { getSystemService(android.media.AudioManager::class.java).isMicrophoneMute = on }
-            Island.updateCall { it.copy(muted = on) }
-        }
-        @Suppress("DEPRECATION")
-        override fun speaker(on: Boolean) {
-            val am = getSystemService(android.media.AudioManager::class.java)
-            runCatching { am.isSpeakerphoneOn = on }
-            Island.updateCall { it.copy(speaker = on) }
         }
         override fun reply(note: NoteEvent, open: Boolean) {
             if (open) {
@@ -361,30 +323,12 @@ class IslandAccessibilityService : AccessibilityService() {
         override fun isLowPower() = PowerActions.isLowPower(this@IslandAccessibilityService)
     }
 
-    // ---------------- outgoing call: detect answer ----------------
-
-    private fun onDialling(dialling: Boolean) {
-        if (dialling) {
-            probe.start()       // root: precise call state
-            setEventWatch(true) // no root (or as well): watch the dialer for its call timer
-        } else {
-            probe.stop()
-            setEventWatch(false)
-        }
-    }
-
-    /**
-     * Event filter. Normally only window-state events from assistant apps (cheap: nothing else is
-     * delivered). While an outgoing call dials, content changes from every app so we can see the
-     * dialer's call timer.
-     */
-    private fun setEventWatch(on: Boolean) {
-        dialWatch = on
+    /** Event filter: only window-state events from assistant apps (cheap: nothing else is delivered). */
+    private fun setEventWatch() {
         val info = serviceInfo ?: return
-        info.eventTypes = if (on) AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-        else AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-        info.packageNames = if (on) null else (ASSISTANTS.keys + packageName).toTypedArray()
-        info.notificationTimeout = if (on) 400 else 300
+        info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        info.packageNames = (ASSISTANTS.keys + packageName).toTypedArray()
+        info.notificationTimeout = 300
         info.flags = info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         serviceInfo = info
     }
@@ -393,18 +337,7 @@ class IslandAccessibilityService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         ASSISTANTS[pkg]?.let { type ->
             if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) onAssistantWindow(pkg, type)
-            return
         }
-        if (!dialWatch) return
-        val call = Island.state.value.call ?: return
-        if (!call.dialling) return
-        if (!looksLikeDialer(pkg)) return
-
-        val secs = event.text.firstNotNullOfOrNull { parseTimer(it?.toString()) }
-            ?: event.source?.let { findTimer(it) }
-            ?: rootInActiveWindow?.takeIf { it.packageName?.toString() == pkg }?.let { findTimer(it) }
-            ?: return
-        calls.markAnswered(System.currentTimeMillis() - secs * 1000L)
     }
 
     // ---------------- Siri / Gemini card ----------------
@@ -433,29 +366,6 @@ class IslandAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun looksLikeDialer(pkg: String): Boolean =
-        pkg != "com.android.systemui" && (pkg.contains("incallui") || pkg.contains("dialer") || pkg.contains("contacts") || pkg == "com.android.phone")
-
-    private fun findTimer(root: AccessibilityNodeInfo): Int? {
-        val queue = ArrayDeque<AccessibilityNodeInfo>().apply { add(root) }
-        var visited = 0
-        while (queue.isNotEmpty() && visited < 200) {
-            val n = queue.removeFirst()
-            visited++
-            parseTimer(n.text?.toString())?.let { return it }
-            for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
-        }
-        return null
-    }
-
-    /** "0:07", "12:34" or "1:02:03" → seconds. */
-    private fun parseTimer(text: String?): Int? {
-        val m = TIMER.matchEntire(text?.trim() ?: return null) ?: return null
-        val parts = m.value.split(':').map { it.toInt() }
-        if (parts.drop(1).any { it >= 60 }) return null
-        return parts.fold(0) { acc, p -> acc * 60 + p }
-    }
-
     companion object {
         private val ASSISTANTS = mapOf(
             "com.google.android.googlequicksearchbox" to AssistantKind.GEMINI,
@@ -464,16 +374,10 @@ class IslandAccessibilityService : AccessibilityService() {
             "com.samsung.android.bixby.agent" to AssistantKind.SIRI,
             "com.amazon.dee.app" to AssistantKind.SIRI,
         )
-        private val TIMER = Regex("""\d{1,2}:\d{2}(:\d{2})?""")
         @Volatile var instance: IslandAccessibilityService? = null
             private set
 
         fun isRunning() = instance != null
-
-        /** Called by the settings screen after phone permissions are granted. */
-        fun onPermissionsChanged() {
-            instance?.let { if (it::calls.isInitialized && Prefs.config.value.calls) it.calls.start() }
-        }
     }
 
     // ---------------- helpers ----------------

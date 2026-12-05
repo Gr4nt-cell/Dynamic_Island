@@ -79,42 +79,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gr4nt.island.R
 import com.gr4nt.island.core.AdbInfo
-import com.gr4nt.island.core.AirDropInfo
 import com.gr4nt.island.core.BluetoothEvent
-import com.gr4nt.island.core.ChargingEvent
 import com.gr4nt.island.core.DndEvent
 import com.gr4nt.island.core.HeadphonesEvent
 import com.gr4nt.island.core.HotspotInfo
-import com.gr4nt.island.core.LockEvent
 import com.gr4nt.island.core.LowBatteryEvent
-import com.gr4nt.island.core.NoteAction
-import com.gr4nt.island.core.RecKind
-import com.gr4nt.island.core.RecordingInfo
 import com.gr4nt.island.core.RingerEvent
 import com.gr4nt.island.core.RingerMode
 import com.gr4nt.island.core.Spec
-import com.gr4nt.island.core.StopwatchInfo
-import com.gr4nt.island.core.TimerInfo
 import com.gr4nt.island.core.VpnInfo
 import com.gr4nt.island.core.WifiEvent
-import com.gr4nt.island.core.find
 import kotlinx.coroutines.delay
 
-// Exact values from the original cards: p5/k2 (clock), m5/rj (recorders), m5/l1.D/E (hotspot), m5/im (VPN),
-// p5/r (AirDrop), m5/l1.i (charging), m5/t (battery), m5/be (status pills + headphones), m5/j8 (flashlight).
+// Exact values from the original cards: m5/l1.D/E (hotspot), m5/im (VPN), p5/j/k (ADB), m5/t (battery),
+// m5/be (status pills + headphones).
 
-private val ClockOrange = Color(0xFFFFAA56)      // k2.f22320a
-private val ClockOrangeLight = Color(0xFFFFBD68) // k2.f22321b
-private val ClockKey = Color(0xFF69400F).copy(alpha = 0.82f)
-private val StopwatchKey = Color(0xFF6B4511).copy(alpha = 0.82f)
 private val HotspotGreen = Color(0xFF32D74B)
 private val Gray = Color(0xFF8E8E93)
 private val Key = Color(0xFF2C2C2E)
-private val AcceptBg = Color(0xFF0A2E5C)
-private val AcceptText = Color(0xFF2E96FF)
 private val RecRed = Color(0xFFFF3B30)
-private val VoiceRed = Color(0xFFFF453A)
-private val ChargeGreen = Color(0xFF34C759)
 private val SubtitleGray = Color(0xFF98989D)
 
 private fun mono(size: TextUnit, weight: FontWeight = FontWeight.Normal) =
@@ -123,169 +106,6 @@ private fun mono(size: TextUnit, weight: FontWeight = FontWeight.Normal) =
 @Composable
 private fun Glyph(res: Int, tint: Color, size: Dp, modifier: Modifier = Modifier) =
     Icon(painterResource(res), null, modifier.size(size), tint = tint)
-
-/** Circle with a glyph, pressed like the original's clock buttons (scale 0.88, damping 0.5, stiffness 1500). */
-@Composable
-private fun KeyButton(icon: ImageVector, bg: Color, tint: Color, size: Dp = 44.dp, iconSize: Dp = 22.dp, onTap: () -> Unit) =
-    RoundButton(icon, bg, size, iconSize, tint) { onTap() }
-
-/** Tap the app's own notification button if it has one, else open the app. */
-private fun IslandActions.press(btn: NoteAction?, fallback: () -> Unit) = if (btn != null) open(btn.intent) else fallback()
-
-// ================================================================= flashlight
-
-@Composable
-fun TorchCompact() = Compact(
-    left = { Glyph(R.drawable.ic_activity_flashlight, IOS.Yellow, 18.dp) },
-    right = { Text("On", color = IOS.Yellow, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
-)
-
-// ================================================================= timer / stopwatch (p5/k2)
-
-/** The original's timer glyph: ic_timer_dial with ic_timer_needle turning as time runs out (m5/l1.N/O). */
-@Composable
-private fun TimerDial(progress: Float, size: Dp) {
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        Image(painterResource(R.drawable.ic_timer_dial), null, Modifier.size(size))
-        Image(
-            painterResource(R.drawable.ic_timer_needle), null,
-            Modifier.size(size).graphicsLayer { rotationZ = 360f * (1f - progress.coerceIn(0f, 1f)) },
-        )
-    }
-}
-
-/** Stopwatch glyph (ic_stopwatch_body/btn/hand); the hand sweeps once a minute. */
-@Composable
-private fun StopwatchGlyph(elapsedMs: Long, size: Dp) {
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        Image(painterResource(R.drawable.ic_stopwatch_body), null, Modifier.size(size))
-        Image(painterResource(R.drawable.ic_stopwatch_btn), null, Modifier.size(size))
-        Image(
-            painterResource(R.drawable.ic_stopwatch_hand), null,
-            Modifier.size(size).graphicsLayer { rotationZ = (elapsedMs % 60_000L) / 60_000f * 360f },
-        )
-    }
-}
-
-@Composable
-fun TimerCompact(t: TimerInfo, screenOn: Boolean) {
-    val now = rememberNow(!t.paused && screenOn)
-    val left = t.remaining(now)
-    Compact(
-        left = { TimerDial(left.toFloat() / t.totalMs.coerceAtLeast(1), 20.dp) },
-        right = {
-            Text(
-                formatCountdown(left), color = if (t.paused) ClockOrange.copy(alpha = 0.6f) else ClockOrange,
-                style = mono(15.sp, FontWeight.Medium),
-            )
-        },
-    )
-}
-
-/** Expanded clock card: two 44 dp buttons on the left, label 13 sp and a 37 sp light time on the right. */
-@Composable
-private fun ClockCard(
-    label: String, time: String, color: Color, keyBg: Color,
-    left: @Composable RowScope.() -> Unit,
-) {
-    Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = left)
-        Spacer(Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
-            Text(label, color = color, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(bottom = 7.dp))
-            Text(
-                time, color = color, maxLines = 1,
-                style = mono(if (time.length > 5) 31.sp else 37.sp, FontWeight.Light),
-            )
-        }
-    }
-}
-
-@Composable
-fun TimerExpanded(t: TimerInfo, screenOn: Boolean, actions: IslandActions) {
-    val now = rememberNow(!t.paused && screenOn)
-    val open = { if (t.intent != null) actions.open(t.intent) else actions.openApp(t.pkg) }
-    ClockCard(if (t.paused) "Paused" else "Timer", formatCountdown(t.remaining(now)), ClockOrange, ClockKey) {
-        val toggle = if (t.paused) t.buttons.find("resume", "start", "continue") else t.buttons.find("pause", "stop")
-        KeyButton(if (t.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, ClockKey, ClockOrangeLight) { actions.press(toggle, open) }
-        KeyButton(Icons.Rounded.Close, Key, Color.White) { actions.press(t.buttons.find("cancel", "delete", "reset", "dismiss"), open) }
-    }
-}
-
-@Composable
-fun StopwatchCompact(s: StopwatchInfo, screenOn: Boolean) {
-    val now = rememberNow(!s.paused && screenOn, 200)
-    Compact(
-        left = { StopwatchGlyph(s.elapsed(now), 21.dp) },
-        right = { Text(formatDuration(s.elapsed(now)), color = IOS.StopwatchOrange, style = mono(15.sp, FontWeight.Medium)) },
-    )
-}
-
-@Composable
-fun StopwatchExpanded(s: StopwatchInfo, screenOn: Boolean, actions: IslandActions) {
-    val now = rememberNow(!s.paused && screenOn)
-    val open = { if (s.intent != null) actions.open(s.intent) else actions.openApp(s.pkg) }
-    ClockCard(if (s.paused) "Paused" else "Stopwatch", formatDuration(s.elapsed(now)), IOS.StopwatchOrange, StopwatchKey) {
-        val toggle = if (s.paused) s.buttons.find("resume", "start", "continue") else s.buttons.find("pause", "stop")
-        KeyButton(if (s.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, StopwatchKey, IOS.StopwatchOrange) { actions.press(toggle, open) }
-        if (s.paused) KeyButton(Icons.Rounded.Refresh, Key, Color.White) { actions.press(s.buttons.find("reset", "cancel"), open) }
-        else KeyButton(Icons.Rounded.Flag, Key, Color.White) { actions.press(s.buttons.find("lap"), open) }
-    }
-}
-
-// ================================================================= recorders (m5/rj, p5/k1)
-
-@Composable
-private fun RecPulse(color: Color, size: Dp) {
-    val t = rememberInfiniteTransition(label = "rec")
-    val a by t.animateFloat(1f, 0.35f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "recDot")
-    Box(Modifier.size(size).graphicsLayer { alpha = a }.clip(CircleShape).background(color))
-}
-
-@Composable
-fun RecordingCompact(r: RecordingInfo, screenOn: Boolean) {
-    val now = rememberNow(screenOn)
-    val color = if (r.type == RecKind.SCREEN) RecRed else VoiceRed
-    Compact(
-        left = {
-            if (r.type == RecKind.SCREEN) Glyph(R.drawable.ic_activity_screen_recorder, color, 18.dp)
-            else Glyph(R.drawable.ic_activity_voice_recorder, color, 18.dp)
-        },
-        right = {
-            RecPulse(color, 7.dp)
-            Spacer(Modifier.width(5.dp))
-            Text(formatDuration(now - r.since), color = color, style = mono(14.sp, FontWeight.SemiBold))
-        },
-    )
-}
-
-@Composable
-fun RecordingExpanded(r: RecordingInfo, screenOn: Boolean, actions: IslandActions) {
-    val now = rememberNow(screenOn)
-    val screen = r.type == RecKind.SCREEN
-    val color = if (screen) RecRed else VoiceRed
-    val open = { if (r.intent != null) actions.open(r.intent) else actions.openApp(r.pkg) }
-    Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(color.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-            Glyph(if (screen) R.drawable.ic_activity_screen_recorder else R.drawable.ic_activity_voice_recorder, color, 22.dp)
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(if (screen) "Screen Recording" else "Voice Memo", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RecPulse(color, 7.dp)
-                Spacer(Modifier.width(5.dp))
-                Text(formatDuration(now - r.since), color = color, style = mono(14.sp, FontWeight.SemiBold))
-            }
-        }
-        val pause = r.buttons.find("pause", "resume")
-        if (pause != null) {
-            KeyButton(if (pause.matches("resume")) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, Key, Color.White, 40.dp, 20.dp) { actions.open(pause.intent) }
-            Spacer(Modifier.width(8.dp))
-        }
-        KeyButton(Icons.Rounded.Stop, color, Color.White, 40.dp, 20.dp) { actions.press(r.buttons.find("stop", "end", "finish", "save"), open) }
-    }
-}
 
 // ================================================================= hotspot (m5/l1.D/E)
 
@@ -414,109 +234,7 @@ fun AdbExpanded(a: AdbInfo, actions: IslandActions) {
     }
 }
 
-// ================================================================= AirDrop (p5/r)
-
-/** AirDrop icon: concentric arcs, spinning while connecting (airdrop_connecting_spin). */
-@Composable
-private fun AirDropGlyph(size: Dp, spinning: Boolean, incoming: Boolean) {
-    val t = rememberInfiniteTransition(label = "airdrop")
-    val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "airdrop_spin_angle")
-    val pulse by t.animateFloat(0.9f, 1.06f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "airdrop_incoming_pulse")
-    Box(
-        Modifier.size(size).graphicsLayer { val s = if (incoming) pulse else 1f; scaleX = s; scaleY = s; rotationZ = if (spinning) angle else 0f },
-        contentAlignment = Alignment.Center,
-    ) { Glyph(R.drawable.ic_activity_wifi, IOS.Blue, size) }
-}
-
-@Composable
-fun AirDropCompact(a: AirDropInfo) = Compact(
-    left = { AirDropGlyph(20.dp, spinning = a.progress == null && !a.isRequest, incoming = a.incoming) },
-    right = {
-        if (a.progress != null) ProgressRing(a.progress, IOS.Blue, Modifier.size(20.dp), 2.5.dp)
-        else Text(if (a.isRequest) "AirDrop" else "Share", color = IOS.Blue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-    },
-)
-
-private val AirDropInfo.isRequest get() = buttons.find("accept") != null
-
-@Composable
-fun AirDropExpanded(a: AirDropInfo, actions: IslandActions) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.Center) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(37.dp, 36.dp), contentAlignment = Alignment.Center) {
-                AirDropGlyph(30.dp, spinning = a.progress == null && !a.isRequest, incoming = a.incoming)
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("AirDrop", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    listOf(a.title, a.text).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { if (a.incoming) "Receiving…" else "Sending…" },
-                    color = Gray, fontSize = 13.sp, lineHeight = 16.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (a.progress != null) {
-                Spacer(Modifier.width(10.dp))
-                Box(contentAlignment = Alignment.Center) {
-                    ProgressRing(a.progress, IOS.Blue, Modifier.size(36.dp), 3.5.dp)
-                    Text("${(a.progress * 100).toInt()}", color = IOS.Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        val accept = a.buttons.find("accept", "receive", "open")
-        val decline = a.buttons.find("decline", "reject", "cancel")
-        if (accept != null || decline != null) {
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (decline != null) Pill("Decline", Key, Color.White, Modifier.weight(1f)) { actions.open(decline.intent) }
-                if (accept != null) Pill("Accept", AcceptBg, AcceptText, Modifier.weight(1f)) { actions.open(accept.intent) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Pill(text: String, bg: Color, fg: Color, modifier: Modifier, onTap: () -> Unit) {
-    var down by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (down) 0.95f else 1f, spring(0.6f, 800f), label = "pill")
-    Box(
-        modifier.height(44.dp).graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape).background(bg)
-            .pointerInput(Unit) { detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }, onTap = { onTap() }) },
-        contentAlignment = Alignment.Center,
-    ) { Text(text, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
-}
-
-// ================================================================= charging (m5/l1.i) and battery (m5/t)
-
-@Composable
-fun ChargingCompact(e: ChargingEvent) = Compact(
-    left = {
-        Glyph(R.drawable.ic_activity_charging, ChargeGreen, 15.dp)
-        Spacer(Modifier.width(4.dp))
-        Text("Charging", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-    },
-    right = {
-        Text("${e.level}%", color = ChargeGreen, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.width(4.dp))
-        BatteryGlyph(e.level, ChargeGreen, Modifier.size(29.dp, 14.dp), bolt = true)
-    },
-)
-
-@Composable
-fun ChargingExpanded(e: ChargingEvent) {
-    // chargingExpansion: the battery fills from empty to the level (damping 0.825, stiffness 250)
-    val fill = remember(e.id) { Animatable(0f) }
-    LaunchedEffect(e.id) { fill.animateTo(e.level / 100f, spring(0.825f, 250f)) }
-    Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            Text("Charging", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-            Text("Battery level ${e.level}%", color = Gray, fontSize = 12.sp, maxLines = 1)
-        }
-        Text("${e.level}%", color = ChargeGreen, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.width(6.dp))
-        BatteryGlyph((fill.value * 100).toInt(), ChargeGreen, Modifier.size(42.dp, 20.dp), bolt = true)
-    }
-}
+// ================================================================= battery (m5/t)
 
 /** The original's big low-battery glyph (80×54): dark plate, red body, pink fill, red nib. */
 @Composable
@@ -661,37 +379,6 @@ fun BluetoothCompact(e: BluetoothEvent) = StatusPill(
     { Glyph(R.drawable.ic_activity_bluetooth, if (e.on) Color(0xFF2E82E3) else Gray, 20.dp) },
     if (e.on) "On" else "Off", if (e.on) Color(0xFF2E82E3) else Gray, pulse = e.on,
 )
-
-@Composable
-fun LockCompact(e: LockEvent) = Compact(
-    left = { LockGlyph(e.unlocked, 1f) },
-    right = {},
-)
-
-/** Padlock whose shackle lifts and swings open (qc: rotationY 0 → 180, shackleOffset 2.4 dp). */
-@Composable
-private fun LockGlyph(unlocked: Boolean, scale: Float) {
-    val color by animateColorAsState(if (unlocked) Color(0xFF00C853) else Color.White, tween(250), label = "lockColor")
-    val rotY by animateFloatAsState(if (unlocked) 180f else 0f, spring(0.75f, 200f), label = "rotationY")
-    val lift by animateFloatAsState(if (unlocked) 2.4f else 0f, spring(0.7f, 300f), label = "shackleOffset")
-    Canvas(Modifier.size((13 * scale).dp, (17 * scale).dp)) {
-        val w = size.width; val h = size.height
-        val bodyTop = h * 0.45f
-        drawRoundRect(color, Offset(0f, bodyTop), Size(w, h - bodyTop), CornerRadius(w * 0.2f))
-        val sw = w * 0.17f
-        val sx = w * 0.18f; val sWidth = w * 0.64f
-        val lifted = lift.dp.toPx()
-        run {
-            val p = Path().apply {
-                moveTo(sx + sWidth, bodyTop - lifted)
-                lineTo(sx + sWidth, h * 0.28f - lifted)
-                cubicTo(sx + sWidth, h * 0.02f - lifted, sx, h * 0.02f - lifted, sx, h * 0.28f - lifted)
-                if (rotY < 90f) lineTo(sx, bodyTop - lifted) else lineTo(sx, h * 0.36f - lifted)
-            }
-            drawPath(p, color, style = Stroke(sw))
-        }
-    }
-}
 
 // ================================================================= headphones (m5/be.e–h)
 

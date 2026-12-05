@@ -4,32 +4,19 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.Color
 import androidx.core.graphics.ColorUtils
 import com.gr4nt.island.core.AdbInfo
-import com.gr4nt.island.core.AirDropInfo
 import com.gr4nt.island.core.AssistantInfo
 import com.gr4nt.island.core.AssistantKind
 import com.gr4nt.island.core.BluetoothEvent
-import com.gr4nt.island.core.CallInfo
-import com.gr4nt.island.core.ChargingEvent
 import com.gr4nt.island.core.DndEvent
 import com.gr4nt.island.core.DownloadInfo
-import com.gr4nt.island.core.FaceIdEvent
-import com.gr4nt.island.core.FaceIdStatus
-import com.gr4nt.island.core.FocusInfo
 import com.gr4nt.island.core.HeadphonesEvent
 import com.gr4nt.island.core.HotspotInfo
 import com.gr4nt.island.core.IslandEvent
-import com.gr4nt.island.core.LiveInfo
-import com.gr4nt.island.core.LockEvent
 import com.gr4nt.island.core.LowBatteryEvent
-import com.gr4nt.island.core.MapsInfo
 import com.gr4nt.island.core.MusicInfo
 import com.gr4nt.island.core.NoteEvent
-import com.gr4nt.island.core.RecordingInfo
 import com.gr4nt.island.core.RingerEvent
 import com.gr4nt.island.core.RingerMode
-import com.gr4nt.island.core.StopwatchInfo
-import com.gr4nt.island.core.TimerInfo
-import com.gr4nt.island.core.TorchInfo
 import com.gr4nt.island.core.VpnInfo
 import com.gr4nt.island.core.WifiEvent
 
@@ -52,9 +39,6 @@ object IOS {
 
     // From the original app
     val CallGreen = Color(0xFF34C759)       // m5/l1, m5/be
-    val FaceGreen = Color(0xFF32D74B)       // m5/qc
-    val FaceLaser = Color(0xFF86F597)       // m5/qc
-    val StopwatchOrange = Color(0xFFFFAC38) // m5/l1
     val DndPurple = Color(0xFF8A5AE9)       // m5/be
     val WifiBlue = Color(0xFF2E82E3)        // m5/be
     val BtBlue = Color(0xFF0091EA)          // m5/be
@@ -113,37 +97,23 @@ fun accentOf(bitmap: Bitmap?, fallback: Color = Color.White): Color = artColors(
 /** Second glow colour: art's deep swatch for music, otherwise the accent itself. */
 fun secondAccentFor(e: IslandEvent): Color = when (e) {
     is MusicInfo -> artColors(e.art, IOS.Pink).deep
-    is LiveInfo -> artColors(e.icon, IOS.Green).deep
     is NoteEvent -> artColors(e.icon, IOS.Blue).deep
-    is FocusInfo -> artColors(e.leftPic ?: e.smallPic, accentFor(e)).deep
     else -> accentFor(e)
 }
 
 /** Each activity's colour, like iOS Live Activities. */
 fun accentFor(e: IslandEvent): Color = when (e) {
-    is CallInfo -> IOS.CallGreen
     is MusicInfo -> accentOf(e.art, IOS.Pink)
-    is TorchInfo -> IOS.Yellow
-    is TimerInfo -> IOS.Orange
-    is StopwatchInfo -> IOS.StopwatchOrange
-    is RecordingInfo -> IOS.Red
     is HotspotInfo -> IOS.Green
     is VpnInfo -> IOS.Blue
-    is MapsInfo -> IOS.Blue
-    is LiveInfo -> accentOf(e.icon, IOS.Green)
     is DownloadInfo -> if (e.completed) IOS.Green else IOS.Blue
     is AssistantInfo -> if (e.type == AssistantKind.GEMINI) Color(0xFF9B72CB) else IOS.Purple
-    is AirDropInfo -> IOS.Cyan
     is AdbInfo -> IOS.Mint
-    is FocusInfo -> e.highlightColor?.let { Color(it) } ?: e.progressColor?.let { Color(it) } ?: accentOf(e.leftPic ?: e.smallPic, IOS.Orange)
     is NoteEvent -> accentOf(e.icon, IOS.Blue)
-    is ChargingEvent -> IOS.CallGreen
     is LowBatteryEvent -> IOS.BatteryRed
     is RingerEvent -> if (e.mode == RingerMode.SILENT) IOS.Red else IOS.Orange
     is DndEvent -> IOS.DndPurple
     is HeadphonesEvent -> IOS.Cyan
     is WifiEvent -> IOS.WifiBlue
     is BluetoothEvent -> IOS.BtBlue
-    is LockEvent -> if (e.unlocked) IOS.Green else Color.White
-    is FaceIdEvent -> if (e.status == FaceIdStatus.FAILED) IOS.Red else IOS.FaceGreen
 }

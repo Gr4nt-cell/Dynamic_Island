@@ -87,7 +87,6 @@ class IslandNotificationService : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (sbn.key == CallScreen.key) CallScreen.clear()
         tracked[sbn.key]?.let { untrack(sbn.key, it, finished = it == Kind.DOWNLOAD) }
     }
 
@@ -179,7 +178,6 @@ class IslandNotificationService : NotificationListenerService() {
     // ---------------- Notifications ----------------
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
-        CallScreen.capture(sbn)
         if (track(sbn)) return
         if (!Prefs.config.value.notifications || sbn.packageName == packageName) return
         val n = sbn.notification
@@ -187,6 +185,8 @@ class IslandNotificationService : NotificationListenerService() {
         if (n.flags and (Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_FOREGROUND_SERVICE) != 0) return
         if (n.category in SKIP_CATEGORIES) return
         if (n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return
+        // Shown by HyperOS Super Island already (focus / live-update notifications).
+        if (NotificationParsers.isSuperIslandContent(sbn)) return
 
         // Only what would have popped up: high importance and allowed through Do Not Disturb.
         val r = Ranking()

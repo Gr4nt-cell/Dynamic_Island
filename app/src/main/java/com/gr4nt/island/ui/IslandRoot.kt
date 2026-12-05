@@ -56,9 +56,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
-import com.gr4nt.island.core.CallInfo
-import com.gr4nt.island.core.FaceIdEvent
-import com.gr4nt.island.core.FaceIdStatus
 import com.gr4nt.island.core.Island
 import com.gr4nt.island.core.IslandEvent
 import com.gr4nt.island.core.IslandLayout
@@ -79,17 +76,10 @@ import kotlin.math.max
 import kotlin.math.sin
 
 interface IslandActions {
-    fun answer()
-    fun hangUp()
-    fun torch(on: Boolean)
-    fun torchLevel(level: Int)
     fun media(token: MediaSession.Token, action: String)
     fun open(intent: PendingIntent?)
     fun openApp(pkg: String?)
     fun openSettings(action: String)
-    fun showCall()
-    fun mute(on: Boolean) {}
-    fun speaker(on: Boolean) {}
     /** Open (true) or close the reply field of a notification. */
     fun reply(note: NoteEvent, open: Boolean) {}
     fun sendReply(note: NoteEvent, text: String) {}
@@ -233,34 +223,13 @@ fun IslandRoot(
         settled(target)
     }
 
-    // ---- Face ID failure: islandShakeX + islandWidthStretch keyframes (m5/a4) ----
-    val shakeX = remember { Animatable(0f) }
-    val stretch = remember { Animatable(1f) }
-    val failedId = (primary as? FaceIdEvent)?.takeIf { it.status == FaceIdStatus.FAILED }?.id
-    LaunchedEffect(failedId) {
-        if (failedId == null) return@LaunchedEffect
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        launch {
-            shakeX.animateTo(0f, keyframes {
-                durationMillis = Spec.FACEID_SHAKE_MS
-                Spec.FACEID_SHAKE_AT.forEachIndexed { i, t -> Spec.FACEID_SHAKE_X[i] at t }
-            })
-        }
-        launch {
-            stretch.animateTo(1f, keyframes {
-                durationMillis = Spec.FACEID_SHAKE_MS
-                Spec.FACEID_SHAKE_AT.forEachIndexed { i, t -> Spec.FACEID_SHAKE_STRETCH[i] at t }
-            })
-        }
-    }
-
     // ---- Inactivity: collapse the expanded view, then hide the idle island into the camera ----
     var lastTouch by remember { mutableLongStateOf(0L) }
     LaunchedEffect(target.expanded, pKey, lastTouch, cfg.autoCollapse) {
         if (!cfg.autoCollapse || !target.expanded) return@LaunchedEffect
         val p = primary
-        // Ringing calls, notifications, low battery and Face ID run on their own timers.
-        if ((p is CallInfo && p.ringing) || (p is TransientEvent && p.autoExpand)) return@LaunchedEffect
+        // Notifications and low battery run on their own timers.
+        if (p is TransientEvent && p.autoExpand) return@LaunchedEffect
         delay(Spec.AUTO_COLLAPSE_MS)
         Island.collapse()
     }
@@ -295,7 +264,7 @@ fun IslandRoot(
     val currentPrimary by rememberUpdatedState(primary)
     val expandedNow by rememberUpdatedState(target.expanded)
 
-    val islandX = shift.value + shakeX.value
+    val islandX = shift.value
     val rightX = shift.value + w.value / 2f + Spec.BUBBLE_GAP + Spec.BUBBLE_W / 2f - right.pull.value
     val leftX = shift.value - w.value / 2f - Spec.BUBBLE_GAP - Spec.BUBBLE_W / 2f + left.pull.value
 
@@ -390,8 +359,7 @@ fun IslandRoot(
                         detectTapGestures(
                             onTap = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                if (ev is CallInfo) actions.showCall()
-                                else (ev as? OngoingEvent)?.let { Island.bringToFront(it.kind) }
+                                (ev as? OngoingEvent)?.let { Island.bringToFront(it.kind) }
                             },
                             onLongPress = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -416,7 +384,7 @@ fun IslandRoot(
                 .size(w.value.dp, h.value.dp)
                 .graphicsLayer {
                     val sc = squash * pressScale * boost.value
-                    scaleX = sc * stretch.value; scaleY = sc
+                    scaleX = sc; scaleY = sc
                     transformOrigin = TransformOrigin(0.5f, 0f)
                 }
                 .clip(RoundedCornerShape(corner.value.dp))
@@ -429,8 +397,6 @@ fun IslandRoot(
                             val p = currentPrimary
                             when {
                                 p is NoteEvent -> if (!p.replying) { actions.open(p.intent); Island.dismiss(p.id) }
-                                // Compact call: tap opens the big call card. Big call card: tap opens the call screen.
-                                p is CallInfo -> if (expandedNow) actions.showCall() else Island.expand()
                                 // Tap on empty space in the expanded island opens the activity's app.
                                 expandedNow && p != null -> { openTarget(p, actions); Island.collapse() }
                                 p.expandedSize() != null -> Island.expand()

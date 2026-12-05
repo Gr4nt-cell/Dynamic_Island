@@ -10,9 +10,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
-import android.view.View
-import android.view.ViewGroup
-import android.view.WindowManager
 import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
@@ -20,18 +17,18 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage
 import java.lang.ref.WeakReference
 
 /**
- * LSPosed module (scope: System UI) that lets Island replace HyperOS Super Island.
+ * LSPosed module (scope: System UI) that keeps HyperOS Super Island and Island from overlapping.
  *
- * Super Island draws in a single window, "DynamicIslandWindow" (a
- * miui.systemui.dynamicisland.window.DynamicIslandWindowView added by the System UI plugin).
- * Instead of stopping that window from being created, which System UI isn't built to survive,
- * every addView/updateViewLayout for it is given a copy of its layout params with alpha 0 and
- * FLAG_NOT_TOUCHABLE. Super Island keeps running normally, it's just invisible and lets touches
- * through, while Island draws the same activities from their focus notifications.
+ * Super Island keeps everything it already shows (calls, timers, recorders, charging, flashlight,
+ * Face ID, navigation, Xiaomi Share…). Island has no cards for those any more. The one exception
+ * is music: Island's media card is used, so Super Island's own player island
+ * (com.android.systemui.statusbar.notification.mediaisland.MiuiIslandMediaControllerImpl) is
+ * stopped from adding itself while Island is running with its music card on.
  *
- * Fail-safe: replacement is only on while Island says so (its bridge provider is asked on start
- * and every 15 s, and Island broadcasts changes). If Island is stopped, crashes or is
- * uninstalled, Super Island comes back by itself. Any error inside a hook leaves the call untouched.
+ * Fail-safe: the media island is only blocked while Island says so (its bridge provider is asked
+ * on start and every 15 s, and Island broadcasts changes). If Island is stopped, crashes or is
+ * uninstalled, the HyperOS media island comes back by itself. Any error inside a hook leaves the
+ * call untouched.
  */
 class SuperIslandHook : IXposedHookLoadPackage {
 
@@ -46,23 +43,18 @@ class SuperIslandHook : IXposedHookLoadPackage {
         }
         if (lpparam.packageName != SYSTEMUI || lpparam.processName != SYSTEMUI) return
         try {
-            val wmImpl = Class.forName("android.view.WindowManagerImpl", false, lpparam.classLoader)
-            val hook = object : XC_MethodHook() {
+            val media = Class.forName(MEDIA_CONTROLLER, false, lpparam.classLoader)
+            XposedBridge.hookAllMethods(media, "addDynamicIslandView", object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
                     try {
-                        val view = param.args.getOrNull(0) as? View ?: return
-                        val lp = param.args.getOrNull(1) as? WindowManager.LayoutParams ?: return
-                        if (!isSuperIsland(view, lp)) return
-                        Bridge.attach(view, lp)
-                        if (Bridge.replacing()) param.args[1] = hiddenCopy(lp)
+                        Bridge.attach(param.thisObject)
+                        if (Bridge.replacing()) param.result = null  // Island shows the music instead
                     } catch (t: Throwable) {
                         log(t)
                     }
                 }
-            }
-            XposedBridge.hookAllMethods(wmImpl, "addView", hook)
-            XposedBridge.hookAllMethods(wmImpl, "updateViewLayout", hook)
-            log("hooked Super Island window")
+            })
+            log("hooked Super Island media")
         } catch (t: Throwable) {
             log(t)
         }
@@ -77,18 +69,16 @@ class SuperIslandHook : IXposedHookLoadPackage {
         @Volatile private var replace = false
         @Volatile private var lastAsked = 0L
         @Volatile private var receiverRegistered = false
-        private var window: WeakReference<View>? = null
-        private var originalLp: WindowManager.LayoutParams? = null
+        private var controller: WeakReference<Any>? = null
 
         fun replacing(): Boolean {
             if (SystemClock.elapsedRealtime() - lastAsked > REFRESH_MS) refreshAsync()
             return replace
         }
 
-        fun attach(view: View, lp: WindowManager.LayoutParams) {
-            window = WeakReference(view)
-            originalLp = WindowManager.LayoutParams().apply { copyFrom(lp) }
-            if (!receiverRegistered) register(view.context)
+        fun attach(media: Any) {
+            if (controller?.get() !== media) controller = WeakReference(media)
+            if (!receiverRegistered) currentApp()?.let { register(it) }
         }
 
         private fun register(ctx: Context) {
@@ -128,16 +118,20 @@ class SuperIslandHook : IXposedHookLoadPackage {
         private fun set(value: Boolean) {
             if (value == replace) return
             replace = value
-            val view = window?.get() ?: return
-            val lp = originalLp ?: return
-            // Re-apply now so the change is immediate; the addView/update hook adjusts the params.
-            view.post {
-                try {
-                    val wm = view.context.getSystemService(WindowManager::class.java)
-                    if (view.isAttachedToWindow) wm.updateViewLayout(view, WindowManager.LayoutParams().apply { copyFrom(lp) })
-                } catch (t: Throwable) {
-                    log(t)
+            val media = controller?.get() ?: return
+            try {
+                if (value) {
+                    // Take down the player island that is already showing.
+                    val key = media.javaClass.getField("currentKey").get(media) as? String ?: return
+                    media.javaClass.declaredMethods.firstOrNull { it.name.startsWith("removeDynamicIslandView") && it.parameterTypes.size == 2 }
+                        ?.apply { isAccessible = true }?.invoke(media, key, true)
+                } else {
+                    // Bring it back for the song that is playing.
+                    media.javaClass.declaredMethods.firstOrNull { it.name.startsWith("reInflateView") && it.parameterTypes.isEmpty() }
+                        ?.apply { isAccessible = true }?.invoke(media)
                 }
+            } catch (t: Throwable) {
+                log(t)
             }
         }
     }
@@ -145,8 +139,7 @@ class SuperIslandHook : IXposedHookLoadPackage {
     private companion object {
         const val SYSTEMUI = "com.android.systemui"
         const val SELF = "com.gr4nt.island"
-        const val WINDOW_TITLE = "DynamicIslandWindow"
-        const val WINDOW_VIEW = "miui.systemui.dynamicisland.window.DynamicIslandWindowView"
+        const val MEDIA_CONTROLLER = "com.android.systemui.statusbar.notification.mediaisland.MiuiIslandMediaControllerImpl"
         const val AUTHORITY = "com.gr4nt.island.bridge"
         const val ACTION_STATE = "com.gr4nt.island.action.SUPER_ISLAND_STATE"
         const val EXTRA_REPLACE = "replace"
@@ -159,16 +152,6 @@ class SuperIslandHook : IXposedHookLoadPackage {
         } catch (t: Throwable) {
             null
         }
-
-        fun isSuperIsland(view: View, lp: WindowManager.LayoutParams): Boolean =
-            view.javaClass.name == WINDOW_VIEW || lp.title?.toString() == WINDOW_TITLE
-
-        fun hiddenCopy(lp: WindowManager.LayoutParams): ViewGroup.LayoutParams =
-            WindowManager.LayoutParams().apply {
-                copyFrom(lp)
-                alpha = 0f
-                flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            }
 
         fun log(msg: String) = runCatching { XposedBridge.log("Island: $msg") }
         fun log(t: Throwable) = runCatching { XposedBridge.log("Island: ${t.javaClass.simpleName}: ${t.message}") }

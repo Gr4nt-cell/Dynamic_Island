@@ -5,8 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraManager
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -15,7 +13,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import com.gr4nt.island.core.ChargingEvent
 import com.gr4nt.island.core.DndEvent
 import com.gr4nt.island.core.HeadphonesEvent
 import com.gr4nt.island.core.Island
@@ -23,17 +20,15 @@ import com.gr4nt.island.core.LowBatteryEvent
 import com.gr4nt.island.core.Prefs
 import com.gr4nt.island.core.RingerEvent
 import com.gr4nt.island.core.RingerMode
-import com.gr4nt.island.core.TorchInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** Charging, low battery, ringer, Do Not Disturb, flashlight, headphones and screen on/off. All event-driven. */
+/** Low battery, ringer, Do Not Disturb, headphones and screen on/off. All event-driven.
+ * (Charging and the flashlight are left to HyperOS Super Island.) */
 class SystemEvents(private val ctx: Context) {
     val screenOn = MutableStateFlow(true)
     private val main = Handler(Looper.getMainLooper())
     private val audio = ctx.getSystemService(AudioManager::class.java)
-    private val camera = ctx.getSystemService(CameraManager::class.java)
     private val nm = ctx.getSystemService(NotificationManager::class.java)
-    private var torchCameraId: String? = null
     private var registeredAt = 0L
 
     private fun id() = System.nanoTime()
@@ -44,7 +39,6 @@ class SystemEvents(private val ctx: Context) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_ON -> screenOn.value = true
                 Intent.ACTION_SCREEN_OFF -> { screenOn.value = false; Island.hiddenReset() }
-                Intent.ACTION_POWER_CONNECTED -> if (cfg.charging) Island.show(ChargingEvent(id(), batteryLevel()))
                 Intent.ACTION_BATTERY_LOW -> if (cfg.lowBattery) Island.show(LowBatteryEvent(id(), batteryLevel()))
                 AudioManager.RINGER_MODE_CHANGED_ACTION -> {
                     if (isInitialStickyBroadcast || !cfg.ringer) return
@@ -63,19 +57,6 @@ class SystemEvents(private val ctx: Context) {
         }
     }
 
-    private val torchCallback = object : CameraManager.TorchCallback() {
-        override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
-            if (cameraId != torchCameraId) return
-            if (enabled && cfg.flashlight) Island.setTorch(TorchInfo(torchLevel(), maxTorchLevel()))
-            else Island.setTorch(null)
-        }
-
-        override fun onTorchStrengthLevelChanged(cameraId: String, newStrengthLevel: Int) {
-            if (cameraId != torchCameraId) return
-            Island.state.value.torch?.let { Island.setTorch(it.copy(level = newStrengthLevel)) }
-        }
-    }
-
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
             // Existing devices are reported right after registering: ignore those.
@@ -91,53 +72,18 @@ class SystemEvents(private val ctx: Context) {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
-            addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_BATTERY_LOW)
             addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
             addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
         }
         ctx.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
-        torchCameraId = runCatching {
-            camera.cameraIdList.firstOrNull {
-                camera.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-            }
-        }.getOrNull()
-        camera.registerTorchCallback(torchCallback, main)
         registeredAt = SystemClock.elapsedRealtime()
         audio.registerAudioDeviceCallback(deviceCallback, main)
     }
 
     fun stop() {
         runCatching { ctx.unregisterReceiver(receiver) }
-        runCatching { camera.unregisterTorchCallback(torchCallback) }
         runCatching { audio.unregisterAudioDeviceCallback(deviceCallback) }
-        Island.setTorch(null)
-    }
-
-    fun setTorch(on: Boolean) {
-        val id = torchCameraId ?: return
-        runCatching { camera.setTorchMode(id, on) }
-    }
-
-    fun setTorchLevel(level: Int) {
-        val id = torchCameraId ?: return
-        if (Build.VERSION.SDK_INT >= 33 && maxTorchLevel() > 1) {
-            runCatching { camera.turnOnTorchWithStrengthLevel(id, level.coerceIn(1, maxTorchLevel())) }
-        }
-    }
-
-    private fun maxTorchLevel(): Int {
-        val id = torchCameraId ?: return 1
-        if (Build.VERSION.SDK_INT < 33) return 1
-        return runCatching {
-            camera.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL) ?: 1
-        }.getOrDefault(1)
-    }
-
-    private fun torchLevel(): Int {
-        val id = torchCameraId ?: return 1
-        if (Build.VERSION.SDK_INT < 33) return 1
-        return runCatching { camera.getTorchStrengthLevel(id) }.getOrDefault(1)
     }
 
     private fun batteryLevel(): Int =

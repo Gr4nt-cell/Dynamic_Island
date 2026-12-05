@@ -13,7 +13,7 @@ import com.gr4nt.island.service.IslandAccessibilityService
 
 /**
  * Talks to the LSPosed module in System UI ([com.gr4nt.island.xposed.SuperIslandHook]).
- * Super Island is hidden only while Island is showing and the user turned replacement on.
+ * The HyperOS media island is held back only while Island runs and shows music itself.
  */
 object SuperIslandBridge {
     const val AUTHORITY = "com.gr4nt.island.bridge"
@@ -26,7 +26,7 @@ object SuperIslandBridge {
 
     fun shouldReplace(): Boolean {
         val cfg = Prefs.config.value
-        return cfg.replaceSuperIsland && cfg.enabled && IslandAccessibilityService.isRunning()
+        return cfg.hideSuperIslandMedia && cfg.music && cfg.enabled && IslandAccessibilityService.isRunning()
     }
 
     /** Tell System UI right away (it also re-checks on its own every 15 s). */
@@ -43,7 +43,7 @@ object SuperIslandBridge {
         lastSeenBySystemUi != 0L && SystemClock.elapsedRealtime() - lastSeenBySystemUi < 60_000
 }
 
-/** Answers System UI's "should Super Island be hidden?" question. */
+/** Answers System UI's "should the Super Island media island be held back?" question. */
 class SuperIslandBridgeProvider : ContentProvider() {
     override fun onCreate(): Boolean {
         context?.let { Prefs.init(it) }
