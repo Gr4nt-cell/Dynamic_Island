@@ -150,7 +150,7 @@ fun IslandContent(ev: IslandEvent?, expanded: Boolean, animate: Boolean, screenO
         is AirDropInfo -> if (expanded) AirDropExpanded(ev) else AirDropCompact(ev)
         is AdbInfo -> if (expanded) AdbExpanded(ev, actions) else AdbCompact()
         is FocusInfo -> if (expanded) FocusExpanded(ev, screenOn) else FocusCompact(ev, screenOn)
-        is NoteEvent -> NoteExpanded(ev)
+        is NoteEvent -> NoteExpanded(ev, actions)
         is ChargingEvent -> if (expanded) ChargingExpanded(ev) else ChargingCompact(ev)
         is LowBatteryEvent -> LowBatteryExpanded(ev, actions)
         is RingerEvent -> if (expanded) RingerExpanded(ev) else RingerCompact(ev)
@@ -251,52 +251,6 @@ fun MusicExpanded(m: MusicInfo, animate: Boolean, actions: IslandActions) {
                 }
             }
             RoundButton(Icons.Rounded.FastForward, Color.Transparent, 44.dp, 30.dp, nudge = 6f) { actions.media(m.token, "next") }
-        }
-    }
-}
-
-// ================================================================= calls
-
-private fun callStatus(c: CallInfo, now: Long): String = when {
-    c.ringing -> "Incoming call"
-    c.answeredAt == null -> "Calling…"
-    else -> formatDuration(now - c.answeredAt)
-}
-
-@Composable
-fun CallCompact(c: CallInfo) {
-    // The timer only ticks once the call is answered (outgoing calls show "Calling…" until then).
-    val now = rememberNow(c.answeredAt != null)
-    Compact(
-        left = {
-            if (c.ringing) PulseBehind(IOS.CallGreen, 22.dp) { Badge(Icons.Rounded.Call, IOS.CallGreen, 22.dp) }
-            else Badge(Icons.Rounded.Call, IOS.CallGreen, 22.dp)
-        },
-        right = { T(callStatus(c, now), 13.sp, if (c.answeredAt != null) IOS.CallGreen else IOS.Secondary, FontWeight.SemiBold, mono = true) },
-    )
-}
-
-@Composable
-fun CallExpanded(c: CallInfo, actions: IslandActions) {
-    val now = rememberNow(c.answeredAt != null)
-    Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(52.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFFA2A2B0), Color(0xFF5E5E6C)))),
-            contentAlignment = Alignment.Center,
-        ) {
-            T(c.label.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?", 21.sp, weight = FontWeight.SemiBold)
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            T(callStatus(c, now), 12.sp, if (c.answeredAt != null) IOS.CallGreen else IOS.Secondary, mono = true)
-            T(c.label, 17.sp, weight = FontWeight.SemiBold)
-        }
-        if (c.ringing) {
-            RoundButton(Icons.Rounded.CallEnd, IOS.Red) { actions.hangUp() }
-            Spacer(Modifier.width(12.dp))
-            PulseBehind(IOS.CallGreen, 48.dp) { RoundButton(Icons.Rounded.Call, IOS.CallGreen) { actions.answer() } }
-        } else {
-            RoundButton(Icons.Rounded.CallEnd, IOS.Red) { actions.hangUp() }
         }
     }
 }
@@ -755,25 +709,6 @@ fun FocusExpanded(f: FocusInfo, screenOn: Boolean) {
 }
 
 // ================================================================= notifications
-
-@Composable
-fun NoteExpanded(n: NoteEvent) {
-    val img = remember(n.icon) { n.icon?.asImageBitmap() }
-    val accent = remember(n.icon) { accentOf(n.icon, IOS.Blue) }
-    Row(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (img != null) Image(img, null, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
-        else Badge(Icons.Rounded.NotificationsActive, accent, 44.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                T(n.app, 12.sp, accent, FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                T("now", 12.sp, IOS.Secondary)
-            }
-            T(n.title, 15.sp, weight = FontWeight.SemiBold)
-            T(n.text, 14.sp, Color(0xDDFFFFFF), FontWeight.Normal, lines = 2)
-        }
-    }
-}
 
 // ================================================================= battery
 

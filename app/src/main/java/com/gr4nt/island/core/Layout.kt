@@ -39,7 +39,7 @@ fun IslandEvent?.compactHeight(cfg: Config): Float = if (this is FaceIdEvent) ma
 
 /** Expanded size (w, h), or null if the event has no expanded view. */
 fun IslandEvent?.expandedSize(): Pair<Float, Float>? = when (this) {
-    is CallInfo -> Spec.CALL_EXP_W to Spec.CALL_EXP_H
+    is CallInfo -> Spec.CALL_EXP_W to (if (answeredAt != null && !ringing) Spec.CALL_ACTIVE_EXP_H else Spec.CALL_EXP_H)
     is MusicInfo -> Spec.MUSIC_EXP_W to Spec.MUSIC_EXP_H
     is TorchInfo -> Spec.FLASH_EXP_W to Spec.FLASH_EXP_H
     is TimerInfo -> Spec.TIMER_EXP_W to Spec.TIMER_EXP_H
@@ -54,7 +54,7 @@ fun IslandEvent?.expandedSize(): Pair<Float, Float>? = when (this) {
     is AirDropInfo -> Spec.AIRDROP_EXP_W to Spec.AIRDROP_EXP_H
     is AdbInfo -> Spec.ADB_EXP_W to Spec.ADB_EXP_H
     is FocusInfo -> Spec.FOCUS_EXP_W to Spec.FOCUS_EXP_H
-    is NoteEvent -> Spec.NOTE_EXP_W to Spec.NOTE_EXP_H
+    is NoteEvent -> Spec.NOTE_EXP_W to when { replying -> Spec.NOTE_REPLYING_EXP_H; reply != null -> Spec.NOTE_REPLY_EXP_H; else -> Spec.NOTE_EXP_H }
     is LowBatteryEvent -> Spec.BATTERY_EXP_W to Spec.BATTERY_EXP_H
     is ChargingEvent -> Spec.CHARGING_EXP_W to Spec.CHARGING_EXP_H
     is RingerEvent -> Spec.RINGER_EXP_W to Spec.RINGER_EXP_H

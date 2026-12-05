@@ -87,7 +87,21 @@ object Island {
     fun setMusic(music: MusicInfo?) = set(Kind.MUSIC, music)
     fun setTorch(torch: TorchInfo?) = set(Kind.TORCH, torch)
 
+    /** Transients whose timeout is paused (a notification being replied to). */
+    private val held = mutableSetOf<Long>()
+
+    fun hold(id: Long) { held += id }
+
+    /** Resume the timeout of a held transient; it closes [afterMs] later. */
+    fun release(id: Long, afterMs: Long = Spec.NOTE_TIMEOUT_MS) {
+        held -= id
+        main.postDelayed({ dismiss(id) }, afterMs)
+    }
+
+    fun isHeld(id: Long?) = id != null && id in held
+
     fun show(event: TransientEvent) {
+        if (isHeld(_state.value.transient?.id)) return  // don't knock away a reply being typed
         _state.update { it.copy(transient = event, userExpanded = false, idleHidden = false) }
         main.postDelayed({ dismiss(event.id) }, event.durationMs)
     }
@@ -99,7 +113,7 @@ object Island {
     }
 
     fun dismiss(id: Long? = null) = _state.update {
-        if (it.transient == null || (id != null && it.transient.id != id)) it
+        if (it.transient == null || (id != null && it.transient.id != id) || it.transient.id in held) it
         else it.copy(transient = null, userExpanded = false)
     }
 
@@ -107,7 +121,8 @@ object Island {
 
     fun collapse() = _state.update {
         val t = it.transient
-        if (t != null && t.autoExpand) it.copy(transient = null, userExpanded = false)
+        if (t != null && t.id in held) it
+        else if (t != null && t.autoExpand) it.copy(transient = null, userExpanded = false)
         else it.copy(userExpanded = false)
     }
 

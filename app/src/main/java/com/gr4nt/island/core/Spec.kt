@@ -23,9 +23,14 @@ object Spec {
     const val CALL_COMPACT_W = 185f
     const val CALL_EXP_W = 400f
     const val CALL_EXP_H = 110f
+    /** Answered call: name row plus the in-call controls (m5/l1.Z, 46 dp buttons). */
+    const val CALL_ACTIVE_EXP_H = 148f
 
     const val NOTE_EXP_W = 340f
     const val NOTE_EXP_H = 120f
+    /** Notification with a Reply button (p5/z3.d, 28 dp) and with the reply field open (z3.a, 38 dp). */
+    const val NOTE_REPLY_EXP_H = 150f
+    const val NOTE_REPLYING_EXP_H = 168f
 
     const val BATTERY_EXP_W = 340f
     const val BATTERY_EXP_H = 90f

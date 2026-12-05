@@ -136,6 +136,22 @@ fun RoundButton(
     ) { Ic(icon, tint, iconSize, Modifier.offset(x = offset.value.dp)) }
 }
 
+/** Round button with a drawable glyph (the original's ic_apple_* call controls). */
+@Composable
+fun RoundButton(
+    painter: androidx.compose.ui.graphics.painter.Painter, bg: Color, size: Dp = 48.dp, iconSize: Dp = 22.dp,
+    tint: Color = Color.White, desc: String? = null, onTap: () -> Unit,
+) {
+    val tap by rememberUpdatedState(onTap)
+    var down by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (down) 0.86f else 1f, spring(Spec.MEDIA_PRESS_DAMPING, Spec.MEDIA_PRESS_STIFFNESS), label = "btn")
+    Box(
+        Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape).background(bg)
+            .pointerInput(Unit) { detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }, onTap = { tap() }) },
+        contentAlignment = Alignment.Center,
+    ) { Icon(painter, desc, Modifier.size(iconSize), tint = tint) }
+}
+
 @Composable
 fun Art(bitmap: Bitmap?, size: Dp, shape: Shape, modifier: Modifier = Modifier) {
     val img = remember(bitmap) { bitmap?.asImageBitmap() }

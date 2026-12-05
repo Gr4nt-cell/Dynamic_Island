@@ -88,6 +88,11 @@ interface IslandActions {
     fun openApp(pkg: String?)
     fun openSettings(action: String)
     fun showCall()
+    fun mute(on: Boolean) {}
+    fun speaker(on: Boolean) {}
+    /** Open (true) or close the reply field of a notification. */
+    fun reply(note: NoteEvent, open: Boolean) {}
+    fun sendReply(note: NoteEvent, text: String) {}
     fun lowPower(on: Boolean)
     fun canToggleLowPower(): Boolean
     fun isLowPower(): Boolean
@@ -423,7 +428,7 @@ fun IslandRoot(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val p = currentPrimary
                             when {
-                                p is NoteEvent -> { actions.open(p.intent); Island.dismiss(p.id) }
+                                p is NoteEvent -> if (!p.replying) { actions.open(p.intent); Island.dismiss(p.id) }
                                 // A tap on a call (compact or expanded) goes straight to the call screen.
                                 p is CallInfo -> { actions.showCall(); if (!p.ringing) Island.collapse() }
                                 // Tap on empty space in the expanded island opens the activity's app.

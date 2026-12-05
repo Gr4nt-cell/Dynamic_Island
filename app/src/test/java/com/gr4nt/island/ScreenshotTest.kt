@@ -88,6 +88,8 @@ class ScreenshotTest {
             CallInfo(true, true, "+233 20 000 0000", "Kwame", null) to true,
             CallInfo(false, false, null, "Kwame", null) to false,
             CallInfo(true, false, null, "Kwame", now - 83_000) to false,
+            CallInfo(true, false, null, "Kwame", now - 83_000) to true,
+            CallInfo(true, false, null, "Kwame", now - 83_000, muted = true) to true,
             TimerInfo(now + 299_000, 0, 300_000, null, null) to false,
             TimerInfo(now + 299_000, 0, 300_000, null, null) to true,
             StopwatchInfo(now - 83_000, 0, null, null) to true,
@@ -103,6 +105,8 @@ class ScreenshotTest {
             HotspotInfo(now - 600_000) to true,
             AdbInfo("192.168.1.24") to true,
             NoteEvent(1, "k", "Messages", "Ama", "Are we still on for tonight?", null, null) to true,
+            noteReply(false) to true,
+            noteReply(true) to true,
             ChargingEvent(1, 86) to false,
             LowBatteryEvent(1, 15) to true,
             RingerEvent(1, RingerMode.SILENT) to false,
@@ -120,6 +124,16 @@ class ScreenshotTest {
             }
         }
         rule.onRoot().captureRoboImage("build/shots/cards.png")
+    }
+
+    private fun noteReply(replying: Boolean): NoteEvent {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val pi = android.app.PendingIntent.getBroadcast(ctx, 0, android.content.Intent("x"), android.app.PendingIntent.FLAG_MUTABLE)
+        val input = android.app.RemoteInput.Builder("reply").setLabel("Reply").build()
+        return NoteEvent(
+            2, "k2", "WhatsApp", "Kofi", "Did you push the new build? It's looking great so far",
+            null, null, reply = com.gr4nt.island.core.NoteReply(pi, input), replying = replying,
+        )
     }
 
     private fun resetIsland() {
@@ -146,6 +160,20 @@ class ScreenshotTest {
             rule.mainClock.advanceTimeBy(f - t); t = f
             rule.onRoot().captureRoboImage("build/shots/${name}_$f.png")
         }
+    }
+
+    @Test fun notes() {
+        val events = listOf(
+            NoteEvent(1, "k", "Messages", "Ama", "Are we still on for tonight?", null, null),
+            noteReply(false),
+            noteReply(true),
+        )
+        rule.setContent {
+            Column(Modifier.background(Color(0xFF6E6E73)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                events.forEach { Pill(it, true) }
+            }
+        }
+        rule.onRoot().captureRoboImage("build/shots/notes.png")
     }
 
     @Test fun stack() {

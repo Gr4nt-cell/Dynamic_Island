@@ -21,6 +21,7 @@ import com.gr4nt.island.core.Island
 import com.gr4nt.island.core.Kind
 import com.gr4nt.island.core.MusicInfo
 import com.gr4nt.island.core.NoteEvent
+import com.gr4nt.island.core.NoteReply
 import com.gr4nt.island.core.Prefs
 import com.gr4nt.island.core.Spec
 
@@ -86,6 +87,7 @@ class IslandNotificationService : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        if (sbn.key == CallScreen.key) CallScreen.clear()
         tracked[sbn.key]?.let { untrack(sbn.key, it, finished = it == Kind.DOWNLOAD) }
     }
 
@@ -177,6 +179,7 @@ class IslandNotificationService : NotificationListenerService() {
     // ---------------- Notifications ----------------
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        CallScreen.capture(sbn)
         if (track(sbn)) return
         if (!Prefs.config.value.notifications || sbn.packageName == packageName) return
         val n = sbn.notification
@@ -213,12 +216,29 @@ class IslandNotificationService : NotificationListenerService() {
             title = app; text = "New notification"
         }
 
-        val icon = runCatching {
-            (if (!locked) n.getLargeIcon()?.loadDrawable(this) else null)
-                ?: packageManager.getApplicationIcon(sbn.packageName)
-        }.getOrNull()?.toBitmap(96, 96)
+        val appIcon = runCatching { packageManager.getApplicationIcon(sbn.packageName) }.getOrNull()?.toBitmap(96, 96)
+        // A sender picture shows as a round avatar with the app icon as a badge (original m5/ej.c).
+        val avatar = if (locked) null else runCatching { n.getLargeIcon()?.loadDrawable(this) }.getOrNull()?.toBitmap(96, 96)
+        val reply = if (locked) null else replyOf(n)
 
-        Island.show(NoteEvent(System.nanoTime(), sbn.key, app, title.ifBlank { app }, text, icon, n.contentIntent))
+        Island.show(
+            NoteEvent(
+                System.nanoTime(), sbn.key, app, title.ifBlank { app }, text,
+                icon = avatar ?: appIcon, intent = n.contentIntent,
+                badge = if (avatar != null) appIcon else null, reply = reply,
+            )
+        )
+    }
+
+    /** The action that takes typed text (messaging apps' "Reply"), if the notification has one. */
+    private fun replyOf(n: Notification): NoteReply? {
+        val actions = n.actions ?: return null
+        for (a in actions) {
+            val input = a.remoteInputs?.firstOrNull { it.allowFreeFormInput } ?: continue
+            if (a.actionIntent == null) continue
+            return NoteReply(a.actionIntent, input)
+        }
+        return null
     }
 
     companion object {

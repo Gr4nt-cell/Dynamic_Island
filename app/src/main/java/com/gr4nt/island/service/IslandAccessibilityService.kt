@@ -27,6 +27,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.gr4nt.island.core.Config
 import com.gr4nt.island.core.Island
+import com.gr4nt.island.core.NoteEvent
 import com.gr4nt.island.core.IslandLayout
 import com.gr4nt.island.core.AssistantInfo
 import com.gr4nt.island.core.AssistantKind
@@ -256,6 +257,20 @@ class IslandAccessibilityService : AccessibilityService() {
         resizeWindow(layout.windowWidth(), layout.windowHeight(), geometry.value)
     }
 
+    /** The overlay takes key input (the keyboard) only while a reply is being typed. */
+    private fun setFocusable(on: Boolean) {
+        val lp = params ?: return
+        val view = host ?: return
+        val f = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        lp.flags = if (on) lp.flags and f.inv() else lp.flags or f
+        lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        runCatching { wm.updateViewLayout(view, lp) }
+        if (!on) {
+            val imm = getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            imm.hideSoftInputFromWindow(view.windowToken, 0)
+        }
+    }
+
     private fun resizeWindow(wDp: Float, hDp: Float, geo: Geometry) {
         val lp = params ?: return
         val view = host ?: return
@@ -301,16 +316,39 @@ class IslandAccessibilityService : AccessibilityService() {
                 runCatching { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
         }
-        @android.annotation.SuppressLint("MissingPermission")
         override fun showCall() {
-            val telecom = getSystemService(android.telecom.TelecomManager::class.java)
-            val shown = runCatching { telecom.showInCallScreen(false); true }.getOrDefault(false)
-            if (!shown) {
-                // No phone permission or the dialer refused: open the default phone app instead.
-                val dialer = runCatching { telecom.defaultDialerPackage }.getOrNull()
-                val intent = dialer?.let { packageManager.getLaunchIntentForPackage(it) } ?: Intent(Intent.ACTION_DIAL)
-                runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            CallScreen.open(this@IslandAccessibilityService)
+            Island.collapse()
+        }
+        override fun mute(on: Boolean) {
+            runCatching { getSystemService(android.media.AudioManager::class.java).isMicrophoneMute = on }
+            Island.updateCall { it.copy(muted = on) }
+        }
+        @Suppress("DEPRECATION")
+        override fun speaker(on: Boolean) {
+            val am = getSystemService(android.media.AudioManager::class.java)
+            runCatching { am.isSpeakerphoneOn = on }
+            Island.updateCall { it.copy(speaker = on) }
+        }
+        override fun reply(note: NoteEvent, open: Boolean) {
+            if (open) {
+                Island.hold(note.id)
+                Island.replace(note.copy(replying = true), restartTimeout = false)
+                setFocusable(true)
+            } else {
+                setFocusable(false)
+                Island.replace(note.copy(replying = false), restartTimeout = false)
+                Island.release(note.id, 3_000)
             }
+        }
+        override fun sendReply(note: NoteEvent, text: String) {
+            val r = note.reply ?: return
+            val fill = Intent().addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            val results = android.os.Bundle().apply { putCharSequence(r.input.resultKey, text) }
+            android.app.RemoteInput.addResultsToIntent(arrayOf(r.input), fill, results)
+            runCatching { r.intent.send(this@IslandAccessibilityService, 0, fill) }
+            setFocusable(false)
+            Island.release(note.id, 0)
         }
         override fun openSettings(action: String) {
             runCatching { startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

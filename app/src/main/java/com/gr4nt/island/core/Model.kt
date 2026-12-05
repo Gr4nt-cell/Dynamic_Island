@@ -24,6 +24,8 @@ data class CallInfo(
     val name: String?,
     /** When the call was answered. Null while ringing or while an outgoing call is still dialling. */
     val answeredAt: Long?,
+    val muted: Boolean = false,
+    val speaker: Boolean = false,
 ) : OngoingEvent {
     override val kind get() = Kind.CALL
     val dialling get() = !incoming && answeredAt == null
@@ -200,14 +202,25 @@ sealed interface TransientEvent : IslandEvent {
     val autoExpand: Boolean
 }
 
+/** A notification's inline-reply action (an action with a free-form RemoteInput). */
+data class NoteReply(
+    val intent: PendingIntent,
+    val input: android.app.RemoteInput,
+)
+
 data class NoteEvent(
     override val id: Long,
     val key: String,
     val app: String,
     val title: String,
     val text: String,
+    /** The app icon, or the sender's picture when [badge] is set (original m5/ej.c: Avatar + App Badge). */
     val icon: Bitmap?,
     val intent: PendingIntent?,
+    val badge: Bitmap? = null,
+    val reply: NoteReply? = null,
+    /** The reply field is open (keyboard up, timeout paused). */
+    val replying: Boolean = false,
 ) : TransientEvent {
     override val durationMs get() = Spec.NOTE_TIMEOUT_MS
     override val autoExpand get() = true
