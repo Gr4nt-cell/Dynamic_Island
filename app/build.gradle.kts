@@ -14,8 +14,8 @@ android {
         applicationId = "com.gr4nt.island"
         minSdk = 29
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.3.5"
+        versionCode = 10
+        versionName = "1.4.0"
     }
 
     // Signing comes from outside the repo (this repo is public — never commit a keystore):
@@ -78,6 +78,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.palette:palette-ktx:1.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
+    // Xposed API: provided by LSPosed at runtime, stubs only at compile time
+    compileOnly(project(":xposed-stub"))
 
     // Screenshot tests (JVM, no device): ./gradlew testDebugUnitTest
     testImplementation("junit:junit:4.13.2")

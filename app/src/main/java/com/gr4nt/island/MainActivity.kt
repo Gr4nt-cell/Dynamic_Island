@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -64,6 +65,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
@@ -326,6 +328,7 @@ private val ACTIVITY_GROUPS = listOf(
         Act("Downloads", "downloads", Icons.Rounded.Download, IOS.Blue) { it.downloads },
         Act("Quick Share", "airdrop", Icons.Rounded.Share, IOS.Cyan) { it.airdrop },
         Act("Siri & Gemini", "assistant", Icons.Rounded.AutoAwesome, IOS.Purple) { it.assistant },
+        Act("HyperOS Super Island", "super_island_activities", Icons.Rounded.Widgets, IOS.Orange) { it.superIslandActivities },
     ),
     "Connectivity" to listOf(
         Act("Headphones", "headphones", Icons.Rounded.Headphones, IOS.Cyan) { it.headphones },
@@ -356,7 +359,7 @@ private fun LazyListScope.activities() {
             val cfg by Prefs.config.collectAsState()
             val footer = when (header) {
                 "Clock" -> "From your clock app's notification, or Liquid Clock through the island API."
-                "Live" -> "Read from ongoing notifications. Siri & Gemini appear while an assistant is on screen."
+                "Live" -> "Read from ongoing notifications. HyperOS Super Island activities (taxi, delivery, pickup codes…) are shown in Island's style. Siri & Gemini appear while an assistant is on screen."
                 "Lock Screen" -> "Face ID plays the scan when the screen wakes on a secure lock screen, then unlocks or shakes."
                 else -> null
             }
@@ -406,6 +409,36 @@ private fun LazyListScope.root() {
                 Prefs.putBoolean("block_popups", it)
             }
         }
+        val moduleActive = com.gr4nt.island.xposed.XposedStatus.active
+        var restarting by remember { mutableStateOf(false) }
+        Section(
+            "HyperOS Super Island",
+            if (moduleActive) "Super Island stays running but invisible, and its activities show in Island instead, so the two never overlap. " +
+                "It comes back by itself whenever Island isn't running. Restart System UI once after enabling the module in LSPosed."
+            else "Enable Island in LSPosed, tick System UI and Island in its scope, then restart System UI (or reboot) and come back here.",
+        ) {
+            ListRow(
+                "LSPosed Module", Icons.Rounded.Extension, IOS.Indigo,
+                value = if (moduleActive) "Active" else "Not active",
+                valueColor = if (moduleActive) c.green else null,
+            )
+            ToggleRow("Replace Super Island", cfg.replaceSuperIsland, Icons.Rounded.Widgets, IOS.Orange, enabled = moduleActive) {
+                Prefs.putBoolean("replace_super_island", it)
+                com.gr4nt.island.bridge.SuperIslandBridge.notify(ctx)
+            }
+            ListRow(
+                if (restarting) "Restarting System UI…" else "Restart System UI", Icons.Rounded.RestartAlt, IOS.Red,
+                titleColor = c.red, enabled = state == "granted" && !restarting, last = true,
+                onClick = {
+                    restarting = true
+                    scope.launch {
+                        withContext(Dispatchers.IO) { RootShell.run("pkill -f com.android.systemui || killall com.android.systemui") }
+                        kotlinx.coroutines.delay(3_000)
+                        restarting = false
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -433,4 +466,4 @@ fun SettingsPreview() {
 
 private fun granted(ctx: Context, p: String) = ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
-private object BuildConfigLite { const val VERSION = "1.3.5" }
+private object BuildConfigLite { const val VERSION = "1.4.0" }

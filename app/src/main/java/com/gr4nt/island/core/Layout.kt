@@ -22,6 +22,7 @@ fun IslandEvent?.compactWidth(cfg: Config): Float = max(
         is AssistantInfo -> if (type == AssistantKind.GEMINI) Spec.GEMINI_COMPACT_W else Spec.SIRI_COMPACT_W
         is AirDropInfo -> Spec.AIRDROP_COMPACT_W
         is AdbInfo -> Spec.ADB_COMPACT_W
+        is FocusInfo -> Spec.FOCUS_COMPACT_W
         is ChargingEvent -> Spec.CHARGING_COMPACT_W
         is RingerEvent -> Spec.RINGER_COMPACT_W
         is DndEvent -> Spec.DND_COMPACT_W
@@ -52,6 +53,7 @@ fun IslandEvent?.expandedSize(): Pair<Float, Float>? = when (this) {
     is AssistantInfo -> if (type == AssistantKind.GEMINI) Spec.GEMINI_EXP_W to Spec.GEMINI_EXP_H else Spec.SIRI_EXP_W to Spec.SIRI_EXP_H
     is AirDropInfo -> Spec.AIRDROP_EXP_W to Spec.AIRDROP_EXP_H
     is AdbInfo -> Spec.ADB_EXP_W to Spec.ADB_EXP_H
+    is FocusInfo -> Spec.FOCUS_EXP_W to Spec.FOCUS_EXP_H
     is NoteEvent -> Spec.NOTE_EXP_W to Spec.NOTE_EXP_H
     is LowBatteryEvent -> Spec.BATTERY_EXP_W to Spec.BATTERY_EXP_H
     is ChargingEvent -> Spec.CHARGING_EXP_W to Spec.CHARGING_EXP_H

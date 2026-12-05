@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "MinimalIsland"
-include(":app")
+include(":app", ":xposed-stub")

@@ -14,6 +14,7 @@ import com.gr4nt.island.core.DndEvent
 import com.gr4nt.island.core.DownloadInfo
 import com.gr4nt.island.core.FaceIdEvent
 import com.gr4nt.island.core.FaceIdStatus
+import com.gr4nt.island.core.FocusInfo
 import com.gr4nt.island.core.HeadphonesEvent
 import com.gr4nt.island.core.HotspotInfo
 import com.gr4nt.island.core.IslandEvent
@@ -114,6 +115,7 @@ fun secondAccentFor(e: IslandEvent): Color = when (e) {
     is MusicInfo -> artColors(e.art, IOS.Pink).deep
     is LiveInfo -> artColors(e.icon, IOS.Green).deep
     is NoteEvent -> artColors(e.icon, IOS.Blue).deep
+    is FocusInfo -> artColors(e.leftPic ?: e.smallPic, accentFor(e)).deep
     else -> accentFor(e)
 }
 
@@ -133,6 +135,7 @@ fun accentFor(e: IslandEvent): Color = when (e) {
     is AssistantInfo -> if (e.type == AssistantKind.GEMINI) Color(0xFF9B72CB) else IOS.Purple
     is AirDropInfo -> IOS.Cyan
     is AdbInfo -> IOS.Mint
+    is FocusInfo -> e.highlightColor?.let { Color(it) } ?: e.progressColor?.let { Color(it) } ?: accentOf(e.leftPic ?: e.smallPic, IOS.Orange)
     is NoteEvent -> accentOf(e.icon, IOS.Blue)
     is ChargingEvent -> IOS.CallGreen
     is LowBatteryEvent -> IOS.BatteryRed

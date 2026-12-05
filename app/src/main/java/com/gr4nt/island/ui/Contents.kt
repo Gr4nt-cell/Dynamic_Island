@@ -72,6 +72,7 @@ import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material.icons.rounded.WifiTethering
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -106,6 +107,7 @@ import com.gr4nt.island.core.DndEvent
 import com.gr4nt.island.core.DownloadInfo
 import com.gr4nt.island.core.FaceIdEvent
 import com.gr4nt.island.core.FaceIdStatus
+import com.gr4nt.island.core.FocusInfo
 import com.gr4nt.island.core.HeadphonesEvent
 import com.gr4nt.island.core.HotspotInfo
 import com.gr4nt.island.core.IslandEvent
@@ -147,6 +149,7 @@ fun IslandContent(ev: IslandEvent?, expanded: Boolean, animate: Boolean, screenO
         is AssistantInfo -> if (expanded) AssistantExpanded(ev) else AssistantCompact(ev)
         is AirDropInfo -> if (expanded) AirDropExpanded(ev) else AirDropCompact(ev)
         is AdbInfo -> if (expanded) AdbExpanded(ev, actions) else AdbCompact()
+        is FocusInfo -> if (expanded) FocusExpanded(ev, screenOn) else FocusCompact(ev, screenOn)
         is NoteEvent -> NoteExpanded(ev)
         is ChargingEvent -> if (expanded) ChargingExpanded(ev) else ChargingCompact(ev)
         is LowBatteryEvent -> LowBatteryExpanded(ev, actions)
@@ -173,6 +176,7 @@ fun openTarget(e: IslandEvent, actions: IslandActions) {
         is DownloadInfo -> actions.open(e.intent)
         is AirDropInfo -> actions.open(e.intent)
         is AssistantInfo -> actions.openApp(e.pkg)
+        is FocusInfo -> if (e.intent != null) actions.open(e.intent) else actions.openApp(e.pkg)
         is NoteEvent -> actions.open(e.intent)
         is VpnInfo -> actions.openSettings(android.provider.Settings.ACTION_VPN_SETTINGS)
         is HotspotInfo -> actions.openSettings(android.provider.Settings.ACTION_WIRELESS_SETTINGS)
@@ -700,6 +704,56 @@ fun AirDropExpanded(a: AirDropInfo) {
     }
 }
 
+// ================================================================= HyperOS Super Island
+
+/** The right-hand value of a Super Island activity: live timer, digit, right text or progress. */
+@Composable
+private fun FocusValue(f: FocusInfo, screenOn: Boolean, size: androidx.compose.ui.unit.TextUnit, ring: androidx.compose.ui.unit.Dp) {
+    val accent = remember(f) { accentFor(f) }
+    val now = rememberNow(f.timer?.running == true && screenOn)
+    when {
+        f.timer != null -> T(formatDuration(f.timer.valueAt(now)), size, accent, FontWeight.SemiBold, mono = true)
+        f.digit != null -> T(f.digit, size, accent, FontWeight.SemiBold, mono = true)
+        f.rightText != null -> T(f.rightText, size * 0.9f, accent, FontWeight.SemiBold)
+        f.rightPic != null -> AppIcon(f.rightPic, ring, Icons.Rounded.Widgets, accent)
+        f.progress != null -> ProgressRing(f.progress, accent, Modifier.size(ring), 3.dp)
+        else -> T(f.title.take(10), size * 0.9f, accent, FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun FocusCompact(f: FocusInfo, screenOn: Boolean) {
+    val accent = remember(f) { accentFor(f) }
+    Compact(
+        left = { AppIcon(f.smallPic ?: f.leftPic, 22.dp, Icons.Rounded.Widgets, accent) },
+        right = { FocusValue(f, screenOn, 13.sp, 20.dp) },
+    )
+}
+
+@Composable
+fun FocusExpanded(f: FocusInfo, screenOn: Boolean) {
+    val accent = remember(f) { accentFor(f) }
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+            AppIcon(f.leftPic ?: f.smallPic, 44.dp, Icons.Rounded.Widgets, accent)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                T(f.frontTitle.ifBlank { f.app }, 12.sp, accent, FontWeight.SemiBold)
+                T(f.title, 15.sp, weight = FontWeight.SemiBold)
+                if (f.content.isNotBlank()) T(f.content, 13.sp, IOS.Secondary, lines = 2)
+            }
+            Spacer(Modifier.width(10.dp))
+            FocusValue(f, screenOn, 22.sp, 38.dp)
+        }
+        if (f.progress != null && (f.timer != null || f.digit != null || f.rightText != null || f.rightPic != null)) {
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(accent.copy(alpha = 0.2f))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(f.progress).clip(CircleShape).background(accent))
+            }
+        }
+    }
+}
+
 // ================================================================= notifications
 
 @Composable
@@ -963,6 +1017,7 @@ fun BubbleContent(e: IslandEvent, animate: Boolean) {
         is AssistantInfo -> if (e.type == AssistantKind.GEMINI) GeminiSpark(18.dp) else SiriOrb(18.dp)
         is AirDropInfo -> Ic(Icons.Rounded.Share, IOS.Cyan)
         is AdbInfo -> Ic(Icons.Rounded.Code, IOS.Mint)
+        is FocusInfo -> AppIcon(e.smallPic ?: e.leftPic, 22.dp, Icons.Rounded.Widgets, accentFor(e))
         else -> Unit
     }
 }

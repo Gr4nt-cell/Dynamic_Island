@@ -22,6 +22,15 @@ from the app. On Android 13+ allow restricted settings in App info first.
 
 **Screenshots:** `./gradlew testDebugUnitTest` renders every card and the settings to `app/build/shots/`.
 
+**HyperOS Super Island (root + LSPosed, optional)**
+Island is also an LSPosed module. Enable it in LSPosed with **System UI** and **Island** in its
+scope, restart System UI, then turn on *Root → Replace Super Island*. Super Island keeps running
+but its window becomes invisible and lets touches through, and its activities (anything apps send
+as `miui.focus.param` focus notifications: taxi, delivery, pickup codes…) appear in Island instead.
+It comes back automatically whenever Island isn't running. Built against System UI 17.03.260226.r
+and plugin 18.3.2.57.0; the hooks match the island window by its title and class, so other builds
+should work, and if they don't, Super Island simply stays visible.
+
 **Build:** `./gradlew assembleRelease`. GitHub Actions builds every push to `main` (APK under the
 run's artifacts) and publishes a release when you push a `v*` tag.
 

@@ -125,6 +125,10 @@ class IslandAccessibilityService : AccessibilityService() {
                 .collect { geometry.value = measure() }
         }
         instance = this
+        scope.launch {
+            Prefs.config.map { it.replaceSuperIsland to it.enabled }.distinctUntilChanged()
+                .collect { com.gr4nt.island.bridge.SuperIslandBridge.notify(this@IslandAccessibilityService) }
+        }
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -142,6 +146,8 @@ class IslandAccessibilityService : AccessibilityService() {
         if (tornDown) return
         tornDown = true
         instance = null
+        // Give HyperOS its Super Island back while Island isn't running.
+        com.gr4nt.island.bridge.SuperIslandBridge.notify(applicationContext)
         if (popupsBlocked) {
             // Give the system its popups back when the island stops.
             Thread { PopupBlocker.apply(applicationContext, false) }.start()

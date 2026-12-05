@@ -11,7 +11,7 @@ sealed interface IslandEvent
  * Ongoing activities, in priority order (first = most important), matching the original's
  * routing: a call beats everything, the toggle-style states (VPN, hotspot, flashlight) come last.
  */
-enum class Kind { CALL, ASSISTANT, TIMER, STOPWATCH, RECORDING, MAPS, AIRDROP, DOWNLOAD, LIVE, MUSIC, VPN, HOTSPOT, ADB, TORCH }
+enum class Kind { CALL, ASSISTANT, TIMER, STOPWATCH, RECORDING, MAPS, FOCUS, AIRDROP, DOWNLOAD, LIVE, MUSIC, VPN, HOTSPOT, ADB, TORCH }
 
 sealed interface OngoingEvent : IslandEvent { val kind: Kind }
 
@@ -144,6 +144,46 @@ data class AirDropInfo(
     val intent: PendingIntent?,
 ) : OngoingEvent {
     override val kind get() = Kind.AIRDROP
+}
+
+/**
+ * A HyperOS Super Island activity, read from the notification's `miui.focus.param` JSON
+ * (param_v2 → param_island → bigIslandArea / smallIslandArea) and `miui.focus.pics`.
+ */
+data class FocusInfo(
+    val key: String,
+    val pkg: String,
+    val app: String,
+    val frontTitle: String,
+    val title: String,
+    val content: String,
+    val leftPic: Bitmap?,
+    val rightPic: Bitmap?,
+    val smallPic: Bitmap?,
+    /** Static digit/number text (sameWidthDigitInfo / fixedWidthDigitInfo). */
+    val digit: String?,
+    val timer: FocusTimer?,
+    /** Text on the right side of the big island (imageTextInfoRight). */
+    val rightText: String?,
+    val progress: Float?,
+    val progressColor: Int?,
+    val highlightColor: Int?,
+    val intent: PendingIntent?,
+) : OngoingEvent {
+    override val kind get() = Kind.FOCUS
+}
+
+/**
+ * Super Island timer (timerInfo). Negative type counts down to [whenMs], positive counts up from it.
+ * Types 1, -1 and 3 are running; others are paused at [systemCurrentMs].
+ */
+data class FocusTimer(val type: Int, val whenMs: Long, val totalMs: Long, val systemCurrentMs: Long) {
+    val running get() = type == 1 || type == -1 || type == 3
+    val countDown get() = type < 0
+    fun valueAt(now: Long): Long {
+        val t = if (running || systemCurrentMs <= 0) now else systemCurrentMs
+        return (if (countDown) whenMs - t else t - whenMs).coerceAtLeast(0)
+    }
 }
 
 /** Wireless debugging is on. */

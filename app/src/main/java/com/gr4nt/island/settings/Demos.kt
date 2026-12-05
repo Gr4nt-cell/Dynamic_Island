@@ -53,6 +53,18 @@ object Demos {
             ongoing(TimerInfo(now() + 2 * 60_000, 0, 3 * 60_000, null, null))
             ongoing(VpnInfo(now() - 300_000))
         },
+        "Super Island activity (taxi)" to {
+            ongoing(
+                com.gr4nt.island.core.FocusInfo(
+                    key = "demo", pkg = "demo", app = "Bolt", frontTitle = "Driver arriving",
+                    title = "Toyota Corolla · GR 1234-24", content = "Pickup at Oxford Street",
+                    leftPic = null, rightPic = null, smallPic = null, digit = null,
+                    timer = com.gr4nt.island.core.FocusTimer(-1, now() + 180_000, 180_000, 0),
+                    rightText = null, progress = 0.6f, progressColor = null,
+                    highlightColor = 0xFF34C759.toInt(), intent = null,
+                )
+            )
+        },
         "Notification" to { Island.show(NoteEvent(id(), "demo", "Messages", "Ama", "Are we still on for tonight? 🎉", null, null)) },
         "Incoming Call" to { ongoing(CallInfo(incoming = true, ringing = true, number = "+233 20 000 0000", name = "Kwame", answeredAt = null)) },
         "Outgoing Call (dialling)" to { ongoing(CallInfo(incoming = false, ringing = false, number = null, name = "Kwame", answeredAt = null)) },

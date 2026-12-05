@@ -90,6 +90,10 @@ object Spec {
     const val AIRDROP_EXP_W = 400f
     const val AIRDROP_EXP_H = 74f
 
+    const val FOCUS_COMPACT_W = 160f
+    const val FOCUS_EXP_W = 360f
+    const val FOCUS_EXP_H = 110f
+
     const val ADB_COMPACT_W = 110f
     const val ADB_EXP_W = 320f
     const val ADB_EXP_H = 80f
