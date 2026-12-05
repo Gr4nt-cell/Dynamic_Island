@@ -33,10 +33,10 @@ object Spec {
     const val NOTE_REPLYING_EXP_H = 168f
 
     const val BATTERY_EXP_W = 340f
-    const val BATTERY_EXP_H = 90f
+    const val BATTERY_EXP_H = 100f
 
     const val CHARGING_COMPACT_W = 230f
-    const val CHARGING_EXP_W = 300f
+    const val CHARGING_EXP_W = 340f
     const val CHARGING_EXP_H = 80f
 
     const val RINGER_COMPACT_W = 175f
@@ -50,27 +50,27 @@ object Spec {
     const val FLASH_EXP_H = 285f
 
     const val HEADPHONES_COMPACT_W = 160f
-    const val HEADPHONES_EXP_W = 300f
-    const val HEADPHONES_EXP_H = 60f
+    const val HEADPHONES_EXP_W = 340f
+    const val HEADPHONES_EXP_H = 68f
 
     const val TIMER_COMPACT_W = 145f
-    const val TIMER_EXP_W = 320f
+    const val TIMER_EXP_W = 400f
     const val TIMER_EXP_H = 75f
     const val STOPWATCH_COMPACT_W = 145f
-    const val STOPWATCH_EXP_W = 320f
+    const val STOPWATCH_EXP_W = 400f
     const val STOPWATCH_EXP_H = 75f
 
     const val REC_COMPACT_W = 180f
-    const val REC_EXP_W = 300f
+    const val REC_EXP_W = 360f
     const val REC_EXP_H = 80f
 
     const val HOTSPOT_COMPACT_W = 140f
-    const val HOTSPOT_EXP_W = 300f
+    const val HOTSPOT_EXP_W = 320f
     const val HOTSPOT_EXP_H = 100f
 
     const val VPN_COMPACT_W = 170f
     const val VPN_EXP_W = 400f
-    const val VPN_EXP_H = 100f
+    const val VPN_EXP_H = 96f
 
     const val MAPS_COMPACT_W = 140f
     const val MAPS_EXP_W = 320f
@@ -94,13 +94,15 @@ object Spec {
     const val AIRDROP_COMPACT_W = 140f
     const val AIRDROP_EXP_W = 400f
     const val AIRDROP_EXP_H = 74f
+    /** AirDrop request with Decline / Accept (p5/r: 44 dp pills). */
+    const val AIRDROP_REQUEST_EXP_H = 136f
 
     const val FOCUS_COMPACT_W = 160f
     const val FOCUS_EXP_W = 360f
     const val FOCUS_EXP_H = 110f
 
     const val ADB_COMPACT_W = 110f
-    const val ADB_EXP_W = 320f
+    const val ADB_EXP_W = 344f
     const val ADB_EXP_H = 80f
 
     const val WIFI_COMPACT_W = 140f

@@ -51,7 +51,7 @@ fun IslandEvent?.expandedSize(): Pair<Float, Float>? = when (this) {
     is LiveInfo -> Spec.LIVE_EXP_W to Spec.LIVE_EXP_H
     is DownloadInfo -> Spec.DOWNLOAD_EXP_W to Spec.DOWNLOAD_EXP_H
     is AssistantInfo -> if (type == AssistantKind.GEMINI) Spec.GEMINI_EXP_W to Spec.GEMINI_EXP_H else Spec.SIRI_EXP_W to Spec.SIRI_EXP_H
-    is AirDropInfo -> Spec.AIRDROP_EXP_W to Spec.AIRDROP_EXP_H
+    is AirDropInfo -> Spec.AIRDROP_EXP_W to (if (buttons.any { it.matches("accept", "decline", "reject") }) Spec.AIRDROP_REQUEST_EXP_H else Spec.AIRDROP_EXP_H)
     is AdbInfo -> Spec.ADB_EXP_W to Spec.ADB_EXP_H
     is FocusInfo -> Spec.FOCUS_EXP_W to Spec.FOCUS_EXP_H
     is NoteEvent -> Spec.NOTE_EXP_W to when { replying -> Spec.NOTE_REPLYING_EXP_H; reply != null -> Spec.NOTE_REPLY_EXP_H; else -> Spec.NOTE_EXP_H }

@@ -176,6 +176,45 @@ class ScreenshotTest {
         rule.onRoot().captureRoboImage("build/shots/notes.png")
     }
 
+    @Test fun activities() {
+        val now = System.currentTimeMillis()
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val pi = android.app.PendingIntent.getBroadcast(ctx, 0, android.content.Intent("x"), android.app.PendingIntent.FLAG_IMMUTABLE)
+        val btn = { t: String -> com.gr4nt.island.core.NoteAction(t, pi) }
+        val events = listOf(
+            TimerInfo(now + 299_000, 0, 300_000, null, null) to false,
+            TimerInfo(now + 299_000, 0, 300_000, null, null) to true,
+            StopwatchInfo(now - 83_000, 0, null, null) to false,
+            StopwatchInfo(null, 83_000, null, null) to true,
+            RecordingInfo(RecKind.SCREEN, now - 12_000, "x", null) to false,
+            RecordingInfo(RecKind.VOICE, now - 12_000, "x", null, listOf(btn("Pause"))) to true,
+            HotspotInfo(now - 600_000) to false,
+            HotspotInfo(now - 600_000) to true,
+            VpnInfo(now - 754_000) to true,
+            AdbInfo("192.168.1.24") to true,
+            AirDropInfo("k", "Pixel 9", "wants to share a photo", null, true, null, listOf(btn("Decline"), btn("Accept"))) to true,
+            AirDropInfo("k", "Pixel 9", "Receiving 3 photos", 0.3f, true, null) to false,
+            ChargingEvent(1, 86) to false,
+            ChargingEvent(1, 86) to true,
+            LowBatteryEvent(1, 15) to true,
+            RingerEvent(1, RingerMode.SILENT) to false,
+            RingerEvent(1, RingerMode.RING) to false,
+            DndEvent(1, true) to false,
+            WifiEvent(1, true) to false,
+            BluetoothEvent(1, true) to false,
+            HeadphonesEvent(1, "AirPods Pro", true, 82) to false,
+            HeadphonesEvent(1, "AirPods Pro", true, 42) to true,
+            LockEvent(1, false) to false,
+            TorchInfo(3, 5) to false,
+        )
+        rule.setContent {
+            Column(Modifier.background(Color(0xFF6E6E73)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                events.forEach { (e, x) -> Pill(e, x) }
+            }
+        }
+        rule.onRoot().captureRoboImage("build/shots/activities.png")
+    }
+
     @Test fun stack() {
         val now = System.currentTimeMillis()
         renderRoot("stack", listOf(16L, 64L, 120L, 200L, 2000L)) {

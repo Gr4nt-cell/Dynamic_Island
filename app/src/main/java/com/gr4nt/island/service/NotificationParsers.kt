@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.service.notification.StatusBarNotification
 import androidx.core.graphics.drawable.toBitmap
+import com.gr4nt.island.core.NoteAction
 import com.gr4nt.island.core.AirDropInfo
 import com.gr4nt.island.core.Config
 import com.gr4nt.island.core.DownloadInfo
@@ -67,6 +68,10 @@ object NotificationParsers {
         val progress = if (max > 0 && !indeterminate) ex.getInt(Notification.EXTRA_PROGRESS) / max.toFloat() else null
         val now = System.currentTimeMillis()
         val ongoing = sbn.isOngoing
+        val buttons = n.actions.orEmpty().mapNotNull { a ->
+            val t = a.title?.toString()?.trim().orEmpty()
+            if (t.isEmpty() || a.actionIntent == null || !a.remoteInputs.isNullOrEmpty()) null else NoteAction(t, a.actionIntent)
+        }
 
         // ---- Clock: timers and stopwatches ----
         if (pkg in CLOCK && ongoing) {
@@ -78,14 +83,14 @@ object NotificationParsers {
             val shown = parseClock(title) ?: parseClock(text)
             return if (isStopwatch) {
                 if (!cfg.stopwatch) null else {
-                    val ev = if (chrono) StopwatchInfo(n.`when`, now - n.`when`, pkg, n.contentIntent)
-                    else StopwatchInfo(null, shown ?: 0L, pkg, n.contentIntent)
+                    val ev = if (chrono) StopwatchInfo(n.`when`, now - n.`when`, pkg, n.contentIntent, buttons)
+                    else StopwatchInfo(null, shown ?: 0L, pkg, n.contentIntent, buttons)
                     Parsed(Kind.STOPWATCH, ev)
                 }
             } else {
                 if (!cfg.timer) null else {
-                    val ev = if (chrono) TimerInfo(n.`when`, n.`when` - now, (n.`when` - now).coerceAtLeast(1), pkg, n.contentIntent)
-                    else TimerInfo(null, shown ?: 0L, shown ?: 1L, pkg, n.contentIntent)
+                    val ev = if (chrono) TimerInfo(n.`when`, n.`when` - now, (n.`when` - now).coerceAtLeast(1), pkg, n.contentIntent, buttons)
+                    else TimerInfo(null, shown ?: 0L, shown ?: 1L, pkg, n.contentIntent, buttons)
                     Parsed(Kind.TIMER, ev)
                 }
             }
@@ -95,11 +100,11 @@ object NotificationParsers {
         val sysScreenRec = pkg == "com.android.systemui" && "screen" in channel && "record" in channel
         if ((pkg in SCREEN_REC || sysScreenRec) && ongoing && cfg.screenRecorder) {
             val since = if (chrono || n.`when` in (now - 86_400_000)..now) n.`when` else now
-            return Parsed(Kind.RECORDING, RecordingInfo(RecKind.SCREEN, since, pkg, n.contentIntent))
+            return Parsed(Kind.RECORDING, RecordingInfo(RecKind.SCREEN, since, pkg, n.contentIntent, buttons))
         }
         if (pkg in VOICE_REC && ongoing && cfg.voiceRecorder) {
             val since = if (chrono) n.`when` else now - (parseClock(text) ?: parseClock(title) ?: 0L)
-            return Parsed(Kind.RECORDING, RecordingInfo(RecKind.VOICE, since, pkg, n.contentIntent))
+            return Parsed(Kind.RECORDING, RecordingInfo(RecKind.VOICE, since, pkg, n.contentIntent, buttons))
         }
 
         // ---- Navigation ----
@@ -117,7 +122,7 @@ object NotificationParsers {
         val shareChannel = pkg != "com.google.android.gms" || "nearby" in channel || "sharing" in channel || "share" in channel
         if (pkg in SHARE && shareChannel && cfg.airdrop && (ongoing || progress != null)) {
             val incoming = listOf(title, text).any { it.contains("receiv", true) || it.contains("incoming", true) }
-            return Parsed(Kind.AIRDROP, AirDropInfo(sbn.key, title.ifBlank { "Quick Share" }, text, progress, incoming, n.contentIntent))
+            return Parsed(Kind.AIRDROP, AirDropInfo(sbn.key, title.ifBlank { "Quick Share" }, text, progress, incoming || buttons.any { it.matches("accept") }, n.contentIntent, buttons))
         }
 
         // ---- Downloads ----

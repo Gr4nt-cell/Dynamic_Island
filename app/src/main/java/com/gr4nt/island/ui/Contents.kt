@@ -1,6 +1,9 @@
 package com.gr4nt.island.ui
 
 import android.net.TrafficStats
+import com.gr4nt.island.R
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -147,7 +150,7 @@ fun IslandContent(ev: IslandEvent?, expanded: Boolean, animate: Boolean, screenO
         is LiveInfo -> if (expanded) LiveExpanded(ev, actions) else LiveCompact(ev)
         is DownloadInfo -> if (expanded) DownloadExpanded(ev, actions) else DownloadCompact(ev)
         is AssistantInfo -> if (expanded) AssistantExpanded(ev) else AssistantCompact(ev)
-        is AirDropInfo -> if (expanded) AirDropExpanded(ev) else AirDropCompact(ev)
+        is AirDropInfo -> if (expanded) AirDropExpanded(ev, actions) else AirDropCompact(ev)
         is AdbInfo -> if (expanded) AdbExpanded(ev, actions) else AdbCompact()
         is FocusInfo -> if (expanded) FocusExpanded(ev, screenOn) else FocusCompact(ev, screenOn)
         is NoteEvent -> NoteExpanded(ev, actions)
@@ -258,12 +261,6 @@ fun MusicExpanded(m: MusicInfo, animate: Boolean, actions: IslandActions) {
 // ================================================================= flashlight
 
 @Composable
-fun TorchCompact() = Compact(
-    left = { Badge(Icons.Rounded.FlashlightOn, IOS.Yellow, 22.dp) },
-    right = { T("On", 13.sp, IOS.Yellow, FontWeight.SemiBold) },
-)
-
-@Composable
 fun TorchExpanded(t: TorchInfo, actions: IslandActions) {
     val adjustable = t.maxLevel > 1
     var fraction by remember(t.maxLevel) { mutableFloatStateOf(t.level.toFloat() / t.maxLevel) }
@@ -288,187 +285,6 @@ fun TorchExpanded(t: TorchInfo, actions: IslandActions) {
         }
         Spacer(Modifier.height(14.dp))
         RoundButton(Icons.Rounded.FlashlightOn, IOS.Yellow, 52.dp, 26.dp, tint = Color.Black) { act.torch(false) }
-    }
-}
-
-// ================================================================= timer / stopwatch
-
-@Composable
-fun TimerCompact(t: TimerInfo, screenOn: Boolean) {
-    val now = rememberNow(!t.paused && screenOn)
-    val left = t.remaining(now)
-    Compact(
-        left = {
-            Box(contentAlignment = Alignment.Center) {
-                ProgressRing(left.toFloat() / t.totalMs.coerceAtLeast(1), IOS.Orange, Modifier.size(22.dp), 2.5.dp)
-                Ic(Icons.Rounded.HourglassTop, IOS.Orange, 12.dp)
-            }
-        },
-        right = { T(formatCountdown(left), 14.sp, if (t.paused) IOS.Orange.copy(alpha = 0.6f) else IOS.Orange, FontWeight.SemiBold, mono = true) },
-    )
-}
-
-@Composable
-fun TimerExpanded(t: TimerInfo, screenOn: Boolean, actions: IslandActions) {
-    val now = rememberNow(!t.paused && screenOn)
-    val left = t.remaining(now)
-    Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(contentAlignment = Alignment.Center) {
-            ProgressRing(left.toFloat() / t.totalMs.coerceAtLeast(1), IOS.Orange, Modifier.size(44.dp), 4.dp)
-            Ic(if (t.paused) Icons.Rounded.Pause else Icons.Rounded.HourglassTop, IOS.Orange, 20.dp)
-        }
-        Spacer(Modifier.width(12.dp))
-        T(if (t.paused) "Paused" else "Timer", 14.sp, IOS.Orange.copy(alpha = 0.8f), modifier = Modifier.weight(1f))
-        T(formatCountdown(left), 30.sp, IOS.Orange, FontWeight.Light, mono = true)
-        Spacer(Modifier.width(10.dp))
-        RoundButton(Icons.Rounded.OpenInNew, IOS.Orange.copy(alpha = 0.25f), 34.dp, 17.dp, tint = IOS.Orange) {
-            if (t.intent != null) actions.open(t.intent) else actions.openApp(t.pkg)
-        }
-    }
-}
-
-@Composable
-fun StopwatchCompact(s: StopwatchInfo, screenOn: Boolean) {
-    val now = rememberNow(!s.paused && screenOn)
-    Compact(
-        left = { Ic(Icons.Rounded.Timer, IOS.StopwatchOrange, 20.dp) },
-        right = { T(formatDuration(s.elapsed(now)), 14.sp, IOS.StopwatchOrange, FontWeight.SemiBold, mono = true) },
-    )
-}
-
-@Composable
-fun StopwatchExpanded(s: StopwatchInfo, screenOn: Boolean, actions: IslandActions) {
-    val now = rememberNow(!s.paused && screenOn)
-    Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Badge(Icons.Rounded.Timer, IOS.StopwatchOrange, 40.dp, 22.dp)
-        Spacer(Modifier.width(12.dp))
-        T(if (s.paused) "Paused" else "Stopwatch", 14.sp, IOS.StopwatchOrange.copy(alpha = 0.8f), modifier = Modifier.weight(1f))
-        T(formatDuration(s.elapsed(now)), 30.sp, IOS.StopwatchOrange, FontWeight.Light, mono = true)
-        Spacer(Modifier.width(10.dp))
-        RoundButton(Icons.Rounded.OpenInNew, IOS.StopwatchOrange.copy(alpha = 0.25f), 34.dp, 17.dp, tint = IOS.StopwatchOrange) {
-            if (s.intent != null) actions.open(s.intent) else actions.openApp(s.pkg)
-        }
-    }
-}
-
-// ================================================================= recording
-
-@Composable
-fun RecordingCompact(r: RecordingInfo, screenOn: Boolean) {
-    val now = rememberNow(screenOn)
-    Compact(
-        left = {
-            RecDot()
-            Spacer(Modifier.width(6.dp))
-            Ic(if (r.type == RecKind.SCREEN) Icons.Rounded.Videocam else Icons.Rounded.Mic, IOS.Red, 18.dp)
-        },
-        right = { T(formatDuration(now - r.since), 14.sp, IOS.Red, FontWeight.SemiBold, mono = true) },
-    )
-}
-
-@Composable
-fun RecordingExpanded(r: RecordingInfo, screenOn: Boolean, actions: IslandActions) {
-    val now = rememberNow(screenOn)
-    Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        PulseBehind(IOS.Red, 40.dp) { Badge(if (r.type == RecKind.SCREEN) Icons.Rounded.Videocam else Icons.Rounded.Mic, IOS.Red, 40.dp, 22.dp) }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            T(if (r.type == RecKind.SCREEN) "Screen Recording" else "Recording", 15.sp, weight = FontWeight.SemiBold)
-            T(formatDuration(now - r.since), 22.sp, IOS.Red, FontWeight.Light, mono = true)
-        }
-        if (r.intent != null || r.pkg != null) {
-            RoundButton(Icons.Rounded.OpenInNew, IOS.Red.copy(alpha = 0.25f), 38.dp, 18.dp, tint = IOS.Red) {
-                if (r.intent != null) actions.open(r.intent) else actions.openApp(r.pkg)
-            }
-        }
-    }
-}
-
-// ================================================================= hotspot / VPN / ADB
-
-@Composable
-fun HotspotCompact() = Compact(
-    left = { Badge(Icons.Rounded.WifiTethering, IOS.Green, 22.dp) },
-    right = { T("Hotspot", 12.sp, IOS.Green, FontWeight.SemiBold) },
-)
-
-@Composable
-fun HotspotExpanded(h: HotspotInfo, screenOn: Boolean) {
-    val now = rememberNow(screenOn, 60_000)
-    Row(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-        PulseBehind(IOS.Green, 44.dp) { Badge(Icons.Rounded.WifiTethering, IOS.Green, 44.dp, 24.dp) }
-        Spacer(Modifier.width(14.dp))
-        Column {
-            T("Personal Hotspot", 16.sp, weight = FontWeight.SemiBold)
-            T("On for ${((now - h.since) / 60_000).coerceAtLeast(0)} min", 13.sp, IOS.Green)
-        }
-    }
-}
-
-@Composable
-fun VpnCompact() = Compact(
-    left = { Badge(Icons.Rounded.VpnLock, IOS.Blue, 22.dp) },
-    right = { T("VPN", 13.sp, IOS.Blue, FontWeight.Bold) },
-)
-
-/** Speeds formatted like the original (m5/im): B/s, KB/s, MB/s, GB/s. */
-private fun speed(bps: Long): String = when {
-    bps < 1024 -> "$bps B/s"
-    bps < 1024 * 1024 -> "%.0f KB/s".format(bps / 1024f)
-    bps < 1024L * 1024 * 1024 -> "%.1f MB/s".format(bps / 1048576f)
-    else -> "%.1f GB/s".format(bps / 1073741824f)
-}
-
-@Composable
-fun VpnExpanded(v: VpnInfo, screenOn: Boolean, actions: IslandActions) {
-    val now = rememberNow(screenOn)
-    var rx by remember { mutableStateOf(0L) }
-    var tx by remember { mutableStateOf(0L) }
-    LaunchedEffect(screenOn) {
-        var lastRx = TrafficStats.getTotalRxBytes(); var lastTx = TrafficStats.getTotalTxBytes()
-        while (screenOn) {
-            delay(1_000)
-            val r = TrafficStats.getTotalRxBytes(); val t = TrafficStats.getTotalTxBytes()
-            rx = (r - lastRx).coerceAtLeast(0); tx = (t - lastTx).coerceAtLeast(0)
-            lastRx = r; lastTx = t
-        }
-    }
-    Row(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-        Badge(Icons.Rounded.VpnLock, IOS.Blue, 44.dp, 24.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            T("VPN", 16.sp, weight = FontWeight.SemiBold)
-            T("Connected · ${formatDuration(now - v.since)}", 13.sp, IOS.Blue, mono = true)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Ic(Icons.Rounded.ArrowDownward, IOS.Green, 12.dp); T(speed(rx), 11.sp, IOS.Secondary, mono = true)
-                Spacer(Modifier.width(8.dp))
-                Ic(Icons.Rounded.ArrowUpward, IOS.Orange, 12.dp); T(speed(tx), 11.sp, IOS.Secondary, mono = true)
-            }
-        }
-        Box(
-            Modifier.clip(RoundedCornerShape(50)).background(IOS.Red.copy(alpha = 0.22f))
-                .pointerInput(Unit) { detectTapGestures { actions.openSettings(android.provider.Settings.ACTION_VPN_SETTINGS) } }
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-        ) { T("Disconnect", 13.sp, IOS.Red, FontWeight.SemiBold) }
-    }
-}
-
-@Composable
-fun AdbCompact() = Compact(
-    left = { Badge(Icons.Rounded.Code, IOS.Mint, 22.dp) },
-    right = { T("ADB", 12.sp, IOS.Mint, FontWeight.Bold) },
-)
-
-@Composable
-fun AdbExpanded(a: AdbInfo, actions: IslandActions) {
-    Row(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-        Badge(Icons.Rounded.Code, IOS.Mint, 40.dp, 22.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            T("Wireless debugging", 15.sp, weight = FontWeight.SemiBold)
-            T(a.address ?: "On", 13.sp, IOS.Mint, mono = true)
-        }
-        RoundButton(Icons.Rounded.OpenInNew, IOS.Mint.copy(alpha = 0.22f), 36.dp, 18.dp, tint = IOS.Mint) { actions.openSettings(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS) }
     }
 }
 
@@ -617,47 +433,6 @@ fun AssistantExpanded(a: AssistantInfo) {
     }
 }
 
-/** AirDrop icon: concentric arcs, spinning while connecting (airdrop_connecting_spin). */
-@Composable
-private fun AirDropGlyph(size: androidx.compose.ui.unit.Dp, spinning: Boolean, incoming: Boolean) {
-    val t = rememberInfiniteTransition(label = "airdrop")
-    val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "airdrop_spin_angle")
-    val pulse by t.animateFloat(0.85f, 1.08f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "airdrop_incoming_pulse")
-    Canvas(Modifier.size(size).graphicsLayer { val s = if (incoming) pulse else 1f; scaleX = s; scaleY = s }) {
-        val c = Offset(this.size.width / 2, this.size.height / 2)
-        val brush = Brush.linearGradient(listOf(IOS.Cyan, IOS.Blue))
-        rotate(if (spinning) angle else 0f) {
-            for (i in 1..3) {
-                val r = this.size.minDimension / 2 * i / 3f
-                drawArc(brush, 200f, 140f, false, Offset(c.x - r, c.y - r), androidx.compose.ui.geometry.Size(r * 2, r * 2), style = Stroke(this.size.minDimension * 0.08f))
-            }
-        }
-        drawCircle(IOS.Cyan, this.size.minDimension * 0.08f, c)
-    }
-}
-
-@Composable
-fun AirDropCompact(a: AirDropInfo) = Compact(
-    left = { AirDropGlyph(22.dp, spinning = a.progress == null, incoming = a.incoming) },
-    right = { if (a.progress != null) ProgressRing(a.progress, IOS.Cyan, Modifier.size(20.dp), 2.5.dp) else T("Share", 12.sp, IOS.Cyan, FontWeight.SemiBold) },
-)
-
-@Composable
-fun AirDropExpanded(a: AirDropInfo) {
-    Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        AirDropGlyph(40.dp, spinning = a.progress == null, incoming = a.incoming)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            T(a.title, 15.sp, weight = FontWeight.SemiBold)
-            T(a.text.ifBlank { if (a.incoming) "Receiving…" else "Sending…" }, 12.sp, IOS.Cyan)
-        }
-        if (a.progress != null) Box(contentAlignment = Alignment.Center) {
-            ProgressRing(a.progress, IOS.Cyan, Modifier.size(36.dp), 3.5.dp)
-            T("${(a.progress * 100).toInt()}", 10.sp, IOS.Cyan, FontWeight.Bold)
-        }
-    }
-}
-
 // ================================================================= HyperOS Super Island
 
 /** The right-hand value of a Super Island activity: live timer, digit, right text or progress. */
@@ -710,170 +485,7 @@ fun FocusExpanded(f: FocusInfo, screenOn: Boolean) {
 
 // ================================================================= notifications
 
-// ================================================================= battery
-
-@Composable
-fun ChargingCompact(e: ChargingEvent) = Compact(
-    left = { Ic(Icons.Rounded.Bolt, IOS.CallGreen, 18.dp); Spacer(Modifier.width(3.dp)); T("Charging", 13.sp, weight = FontWeight.SemiBold) },
-    right = { T("${e.level}%", 13.sp, IOS.CallGreen, FontWeight.SemiBold); Spacer(Modifier.width(6.dp)); BatteryGlyph(e.level, IOS.CallGreen, Modifier.size(26.dp, 13.dp), bolt = true) },
-)
-
-@Composable
-fun ChargingExpanded(e: ChargingEvent) = Row(
-    Modifier.fillMaxSize().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically,
-) {
-    Column(Modifier.weight(1f)) {
-        T("Charging", 16.sp, weight = FontWeight.SemiBold)
-        T("${e.level}%", 22.sp, IOS.CallGreen, FontWeight.Bold)
-    }
-    BatteryGlyph(e.level, IOS.CallGreen, Modifier.size(62.dp, 30.dp), bolt = true)
-}
-
-/** Low battery (m5/t): shockwave ring around the battery, Low Power Mode toggle. */
-@Composable
-fun LowBatteryExpanded(e: LowBatteryEvent, actions: IslandActions) {
-    val t = rememberInfiniteTransition(label = "batteryPulse")
-    val wave by t.animateFloat(0f, 1f, infiniteRepeatable(tween(Spec.BATTERY_SHOCKWAVE_MS, easing = LinearEasing)), label = "shockwave")
-    var lowPower by remember { mutableStateOf(actions.isLowPower()) }
-    Row(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(64.dp, 48.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                drawCircle(IOS.BatteryRed.copy(alpha = 0.5f * (1 - wave)), radius = this.size.minDimension / 2 * (0.5f + wave * 0.9f), style = Stroke(3f))
-            }
-            BatteryGlyph(e.level, if (lowPower) IOS.LowPowerYellow else IOS.BatteryRed, Modifier.size(50.dp, 24.dp))
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            T("Low Battery", 16.sp, weight = FontWeight.SemiBold)
-            T("${e.level}% remaining", 13.sp, IOS.BatteryPink)
-        }
-        if (actions.canToggleLowPower()) {
-            Box(
-                Modifier.clip(RoundedCornerShape(50))
-                    .background(if (lowPower) IOS.LowPowerYellow else IOS.LowPowerYellow.copy(alpha = 0.2f))
-                    .pointerInput(Unit) { detectTapGestures { lowPower = !lowPower; actions.lowPower(lowPower) } }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            ) { T("Low Power", 12.sp, if (lowPower) Color.Black else IOS.LowPowerYellow, FontWeight.SemiBold) }
-        }
-    }
-}
-
-// ================================================================= ringer / DND / Wi-Fi / Bluetooth
-
-private fun RingerMode.label() = when (this) { RingerMode.RING -> "Ring"; RingerMode.VIBRATE -> "Vibrate"; RingerMode.SILENT -> "Silent" }
-private fun RingerMode.icon() = when (this) { RingerMode.RING -> Icons.Rounded.NotificationsActive; RingerMode.VIBRATE -> Icons.Rounded.Vibration; RingerMode.SILENT -> Icons.Rounded.NotificationsOff }
-private fun RingerMode.color() = if (this == RingerMode.SILENT) IOS.Red else IOS.Orange
-
-/** RingerIconAnim: the bell swings when the mode changes. */
-@Composable
-private fun SwingingBell(e: RingerEvent, size: androidx.compose.ui.unit.Dp) {
-    val rot = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(e.id) {
-        rot.animateTo(0f, keyframes {
-            durationMillis = 600
-            -18f at 80; 16f at 180; -12f at 280; 8f at 380; -4f at 480; 0f at 600
-        })
-    }
-    Box(Modifier.graphicsLayer { rotationZ = rot.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.1f) }) {
-        Badge(e.mode.icon(), e.mode.color(), size)
-    }
-}
-
-@Composable
-fun RingerCompact(e: RingerEvent) = Compact(
-    left = { SwingingBell(e, 22.dp) },
-    right = {
-        // RingerTextAnim: label slides in
-        AnimatedContent(e.mode, transitionSpec = { slideInVertically { it } + fadeIn() togetherWith slideOutVertically { -it } + fadeOut() }, label = "RingerTextAnim") { m ->
-            T(m.label(), 13.sp, m.color(), FontWeight.SemiBold)
-        }
-    },
-)
-
-@Composable
-fun RingerExpanded(e: RingerEvent) = Row(
-    Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.Center,
-) {
-    SwingingBell(e, 40.dp)
-    Spacer(Modifier.width(12.dp))
-    T(e.mode.label() + " mode", 16.sp, e.mode.color(), FontWeight.SemiBold)
-}
-
-@Composable
-fun DndCompact(e: DndEvent) = Compact(
-    left = { if (e.on) PulseBehind(IOS.DndPurple, 22.dp) { Badge(Icons.Rounded.DarkMode, IOS.DndPurple, 22.dp) } else Badge(Icons.Rounded.DarkMode, IOS.Gray, 22.dp) },
-    right = { T(if (e.on) "Focus On" else "Focus Off", 12.sp, if (e.on) IOS.DndPurple else IOS.Gray, FontWeight.SemiBold) },
-)
-
-@Composable
-fun WifiCompact(e: WifiEvent) = Compact(
-    left = {
-        if (e.connected) PulseBehind(IOS.WifiBlue, 22.dp) { Badge(Icons.Rounded.Wifi, IOS.WifiBlue, 22.dp) }
-        else Badge(Icons.Rounded.WifiOff, IOS.Gray, 22.dp)
-    },
-    right = { T(if (e.connected) "Connected" else "Wi-Fi Off", 12.sp, if (e.connected) IOS.WifiBlue else IOS.Gray, FontWeight.SemiBold) },
-)
-
-@Composable
-fun BluetoothCompact(e: BluetoothEvent) = Compact(
-    left = {
-        if (e.on) PulseBehind(IOS.BtBlue, 22.dp) { Badge(Icons.Rounded.Bluetooth, IOS.BtBlue, 22.dp) }
-        else Badge(Icons.Rounded.BluetoothDisabled, IOS.Gray, 22.dp)
-    },
-    right = { T(if (e.on) "On" else "Off", 13.sp, if (e.on) IOS.BtBlue else IOS.Gray, FontWeight.SemiBold) },
-)
-
-// ================================================================= headphones
-
-/** airPods3DSpin: the headphones turn around their vertical axis every 4 s. */
-@Composable
-private fun SpinningHeadphones(size: androidx.compose.ui.unit.Dp) {
-    val t = rememberInfiniteTransition(label = "airPods3DFrame")
-    val rot by t.animateFloat(0f, 360f, infiniteRepeatable(tween(Spec.AIRPODS_SPIN_MS, easing = LinearEasing)), label = "airPods3DSpin")
-    Box(Modifier.graphicsLayer { rotationY = rot; cameraDistance = 12f * density }) { Ic(Icons.Rounded.Headphones, Color.White, size) }
-}
-
-@Composable
-private fun BudsBattery(level: Int?, size: androidx.compose.ui.unit.Dp) {
-    if (level == null) { Box(Modifier.size(8.dp).clip(CircleShape).background(IOS.CallGreen)); return }
-    val color = if (level <= 20) IOS.Red else IOS.CallGreen
-    Box(contentAlignment = Alignment.Center) {
-        ProgressRing(level / 100f, color, Modifier.size(size), 2.5.dp) // headphonesBatterySweep
-        T("$level", 8.sp, color, FontWeight.Bold)
-    }
-}
-
-@Composable
-fun HeadphonesCompact(e: HeadphonesEvent) = Compact(
-    left = { SpinningHeadphones(20.dp) },
-    right = { BudsBattery(e.battery, 22.dp) },
-)
-
-@Composable
-fun HeadphonesExpanded(e: HeadphonesEvent) = Row(
-    Modifier.fillMaxSize().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically,
-) {
-    SpinningHeadphones(28.dp)
-    Spacer(Modifier.width(12.dp))
-    Column(Modifier.weight(1f)) {
-        T(e.name, 15.sp, weight = FontWeight.SemiBold)
-        T("Connected", 12.sp, IOS.Cyan)
-    }
-    BudsBattery(e.battery, 32.dp)
-}
-
 // ================================================================= lock / Face ID
-
-@Composable
-fun LockCompact(e: LockEvent) = Compact(
-    left = {
-        AnimatedContent(e.unlocked, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) }, label = "lock") { u ->
-            Ic(if (u) Icons.Rounded.LockOpen else Icons.Rounded.Lock, if (u) IOS.Green else Color.White, 18.dp)
-        }
-    },
-    right = {},
-)
 
 /** Face ID scan (m5/qc): bracket glyph, laser sweeping 0.1→0.9 (1.8 s, reverse), ring spinning (2 s). */
 @Composable
@@ -938,20 +550,20 @@ fun FaceIdCompact(e: FaceIdEvent) = Compact(
 @Composable
 fun BubbleContent(e: IslandEvent, animate: Boolean) {
     when (e) {
-        is CallInfo -> Badge(Icons.Rounded.Call, IOS.CallGreen, 22.dp)
+        is CallInfo -> Icon(painterResource(R.drawable.ic_call_apple_compact), null, Modifier.size(14.dp), tint = IOS.CallGreen)
         is MusicInfo -> if (e.art != null) Art(e.art, 24.dp, CircleShape) else Equalizer(e.playing, animate, Color.White, Modifier.size(18.dp, 12.dp))
-        is TorchInfo -> Ic(Icons.Rounded.FlashlightOn, IOS.Yellow)
-        is TimerInfo -> Ic(Icons.Rounded.HourglassTop, IOS.Orange)
-        is StopwatchInfo -> Ic(Icons.Rounded.Timer, IOS.StopwatchOrange)
+        is TorchInfo -> Icon(painterResource(R.drawable.ic_activity_flashlight), null, Modifier.size(16.dp), tint = IOS.Yellow)
+        is TimerInfo -> Icon(painterResource(R.drawable.ic_activity_timer), null, Modifier.size(16.dp), tint = IOS.Orange)
+        is StopwatchInfo -> Icon(painterResource(R.drawable.ic_activity_stopwatch), null, Modifier.size(16.dp), tint = IOS.StopwatchOrange)
         is RecordingInfo -> RecDot(size = 10.dp)
-        is HotspotInfo -> Ic(Icons.Rounded.WifiTethering, IOS.Green)
-        is VpnInfo -> Ic(Icons.Rounded.VpnLock, IOS.Blue)
-        is MapsInfo -> Ic(Icons.Rounded.Navigation, IOS.Blue)
+        is HotspotInfo -> Icon(painterResource(R.drawable.ic_activity_hotspot), null, Modifier.size(16.dp), tint = IOS.Green)
+        is VpnInfo -> Icon(painterResource(R.drawable.ic_activity_vpn), null, Modifier.size(16.dp), tint = IOS.CallGreen)
+        is MapsInfo -> Icon(painterResource(R.drawable.ic_activity_maps), null, Modifier.size(16.dp), tint = IOS.Green)
         is LiveInfo -> AppIcon(e.icon, 22.dp, Icons.Rounded.DirectionsCar, IOS.Green)
         is DownloadInfo -> ProgressRing(e.progress ?: 0f, IOS.Blue, Modifier.size(18.dp), 2.5.dp)
         is AssistantInfo -> if (e.type == AssistantKind.GEMINI) GeminiSpark(18.dp) else SiriOrb(18.dp)
-        is AirDropInfo -> Ic(Icons.Rounded.Share, IOS.Cyan)
-        is AdbInfo -> Ic(Icons.Rounded.Code, IOS.Mint)
+        is AirDropInfo -> Icon(painterResource(R.drawable.ic_activity_wifi), null, Modifier.size(16.dp), tint = IOS.Blue)
+        is AdbInfo -> Icon(painterResource(R.drawable.ic_activity_adb_pairing), null, Modifier.size(16.dp), tint = IOS.Cyan)
         is FocusInfo -> AppIcon(e.smallPic ?: e.leftPic, 22.dp, Icons.Rounded.Widgets, accentFor(e))
         else -> Unit
     }

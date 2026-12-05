@@ -55,6 +55,13 @@ data class TorchInfo(val level: Int, val maxLevel: Int) : OngoingEvent {
     override val kind get() = Kind.TORCH
 }
 
+/** A button copied from the app's own notification (Pause, Resume, Lap, Accept…). */
+data class NoteAction(val title: String, val intent: PendingIntent) {
+    fun matches(vararg words: String) = words.any { title.contains(it, ignoreCase = true) }
+}
+
+fun List<NoteAction>.find(vararg words: String) = firstOrNull { it.matches(*words) }
+
 /** Countdown timer. Running: [endAt] set. Paused: [remainingMs] frozen. */
 data class TimerInfo(
     val endAt: Long?,
@@ -62,6 +69,7 @@ data class TimerInfo(
     val totalMs: Long,
     val pkg: String?,
     val intent: PendingIntent?,
+    val buttons: List<NoteAction> = emptyList(),
 ) : OngoingEvent {
     override val kind get() = Kind.TIMER
     val paused get() = endAt == null
@@ -74,6 +82,7 @@ data class StopwatchInfo(
     val elapsedMs: Long,
     val pkg: String?,
     val intent: PendingIntent?,
+    val buttons: List<NoteAction> = emptyList(),
 ) : OngoingEvent {
     override val kind get() = Kind.STOPWATCH
     val paused get() = startAt == null
@@ -82,7 +91,10 @@ data class StopwatchInfo(
 
 enum class RecKind { VOICE, SCREEN }
 
-data class RecordingInfo(val type: RecKind, val since: Long, val pkg: String?, val intent: PendingIntent?) : OngoingEvent {
+data class RecordingInfo(
+    val type: RecKind, val since: Long, val pkg: String?, val intent: PendingIntent?,
+    val buttons: List<NoteAction> = emptyList(),
+) : OngoingEvent {
     override val kind get() = Kind.RECORDING
 }
 
@@ -144,6 +156,7 @@ data class AirDropInfo(
     val progress: Float?,
     val incoming: Boolean,
     val intent: PendingIntent?,
+    val buttons: List<NoteAction> = emptyList(),
 ) : OngoingEvent {
     override val kind get() = Kind.AIRDROP
 }
