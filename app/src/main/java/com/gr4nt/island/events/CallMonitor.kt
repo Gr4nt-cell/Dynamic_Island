@@ -15,6 +15,7 @@ import android.telephony.TelephonyManager
 import com.gr4nt.island.core.CallInfo
 import com.gr4nt.island.core.Island
 import com.gr4nt.island.core.Prefs
+import com.gr4nt.island.root.RootShell
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -107,16 +108,37 @@ class CallMonitor(
     }
 
     @SuppressLint("MissingPermission")
-    fun answer() {
-        if (granted(Manifest.permission.ANSWER_PHONE_CALLS)) {
-            runCatching { ctx.getSystemService(TelecomManager::class.java).acceptRingingCall() }
-        }
-    }
+    /**
+     * Answer / hang up. TelecomManager needs ANSWER_PHONE_CALLS, which is easy to lose (an app
+     * update that drops the permission revokes it). Without it the buttons used to do nothing, so:
+     *  1. TelecomManager, if the permission is there;
+     *  2. with root, grant the permission and try again, or press the headset/end-call key;
+     *  3. otherwise open the phone app's call screen so the call can be handled there.
+     */
+    fun answer() = callKey(answer = true)
+
+    fun hangUp() = callKey(answer = false)
 
     @SuppressLint("MissingPermission")
-    fun hangUp() {
-        if (granted(Manifest.permission.ANSWER_PHONE_CALLS)) {
-            runCatching { ctx.getSystemService(TelecomManager::class.java).endCall() }
+    private fun telecom(answer: Boolean): Boolean {
+        if (!granted(Manifest.permission.ANSWER_PHONE_CALLS)) return false
+        return runCatching {
+            val t = ctx.getSystemService(TelecomManager::class.java)
+            if (answer) { t.acceptRingingCall(); true } else t.endCall()
+        }.getOrDefault(false)
+    }
+
+    private fun callKey(answer: Boolean) {
+        if (telecom(answer)) return
+        scope.launch {
+            val done = withContext(Dispatchers.IO) {
+                if (RootShell.available == false) return@withContext false
+                RootShell.run("pm grant ${ctx.packageName} ${Manifest.permission.ANSWER_PHONE_CALLS}")
+                if (telecom(answer)) return@withContext true
+                // KEYCODE_HEADSETHOOK answers a ringing call; KEYCODE_ENDCALL ends the active one.
+                RootShell.run("input keyevent ${if (answer) 79 else 6}") != null
+            }
+            if (!done) com.gr4nt.island.service.CallScreen.open(ctx)
         }
     }
 

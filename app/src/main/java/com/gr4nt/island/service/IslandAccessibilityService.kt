@@ -314,15 +314,25 @@ class IslandAccessibilityService : AccessibilityService() {
             CallScreen.open(this@IslandAccessibilityService)
             Island.collapse()
         }
+        /**
+         * Mute and speaker only work from here on phones that let a non-dialer app change call
+         * audio. The real state is read back; if it didn't change, the call screen opens instead
+         * so the button never just sits there.
+         */
         override fun mute(on: Boolean) {
-            runCatching { getSystemService(android.media.AudioManager::class.java).isMicrophoneMute = on }
-            Island.updateCall { it.copy(muted = on) }
+            val am = getSystemService(android.media.AudioManager::class.java)
+            runCatching { am.isMicrophoneMute = on }
+            val now = runCatching { am.isMicrophoneMute }.getOrDefault(!on)
+            Island.updateCall { it.copy(muted = now) }
+            if (now != on) { CallScreen.open(this@IslandAccessibilityService); Island.collapse() }
         }
         @Suppress("DEPRECATION")
         override fun speaker(on: Boolean) {
             val am = getSystemService(android.media.AudioManager::class.java)
             runCatching { am.isSpeakerphoneOn = on }
-            Island.updateCall { it.copy(speaker = on) }
+            val now = runCatching { am.isSpeakerphoneOn }.getOrDefault(!on)
+            Island.updateCall { it.copy(speaker = now) }
+            if (now != on) { CallScreen.open(this@IslandAccessibilityService); Island.collapse() }
         }
         override fun reply(note: NoteEvent, open: Boolean) {
             if (open) {

@@ -54,6 +54,12 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,6 +112,35 @@ fun Badge(icon: ImageVector, color: Color, size: Dp = 24.dp, iconSize: Dp = size
 
 fun Color.darken(f: Float) = Color(red * (1 - f), green * (1 - f), blue * (1 - f), alpha)
 
+/**
+ * Makes anything a button that reacts the moment it's touched: it shrinks with the original's
+ * press spring (damping 0.5, stiffness 1500), gives a light haptic tick and fires on release.
+ *
+ * The touch area is set *before* the shrink, so a finger near the edge stays inside the button
+ * while it's pressed (a shrinking hit area used to cancel taps). The latest [onTap] is always
+ * used, even though the gesture detector itself is created once.
+ */
+@Composable
+fun Modifier.pressable(pressedScale: Float = 0.86f, haptic: Boolean = true, onTap: () -> Unit): Modifier {
+    val tap by rememberUpdatedState(onTap)
+    val feedback = LocalHapticFeedback.current
+    var down by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        if (down) pressedScale else 1f, spring(Spec.MEDIA_PRESS_DAMPING, Spec.MEDIA_PRESS_STIFFNESS), label = "press",
+    )
+    return this
+        .pointerInput(Unit) {
+            detectTapGestures(
+                onPress = { down = true; tryAwaitRelease(); down = false },
+                onTap = {
+                    if (haptic) feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    tap()
+                },
+            )
+        }
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+}
+
 /** Round button with the original media-control press spring (damping 0.5, stiffness 1500). */
 @Composable
 fun RoundButton(
@@ -113,25 +148,19 @@ fun RoundButton(
     nudge: Float = 0f, onTap: () -> Unit,
 ) {
     val tap by rememberUpdatedState(onTap)
-    var down by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (down) 0.86f else 1f, spring(Spec.MEDIA_PRESS_DAMPING, Spec.MEDIA_PRESS_STIFFNESS), label = "btn")
     val offset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     Box(
-        Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape).background(bg)
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onPress = { down = true; tryAwaitRelease(); down = false },
-                    onTap = {
-                        tap()
-                        if (nudge != 0f) scope.launch {
-                            // next_nudge / prev_nudge: glyph hops in its direction and springs back
-                            offset.snapTo(nudge)
-                            offset.animateTo(0f, spring(0.5f, Spec.MEDIA_NUDGE_STIFFNESS))
-                        }
-                    },
-                )
-            },
+        Modifier.size(size)
+            .pressable {
+                tap()
+                if (nudge != 0f) scope.launch {
+                    // next_nudge / prev_nudge: glyph hops in its direction and springs back
+                    offset.snapTo(nudge)
+                    offset.animateTo(0f, spring(0.5f, Spec.MEDIA_NUDGE_STIFFNESS))
+                }
+            }
+            .clip(CircleShape).background(bg),
         contentAlignment = Alignment.Center,
     ) { Ic(icon, tint, iconSize, Modifier.offset(x = offset.value.dp)) }
 }
@@ -142,14 +171,12 @@ fun RoundButton(
     painter: androidx.compose.ui.graphics.painter.Painter, bg: Color, size: Dp = 48.dp, iconSize: Dp = 22.dp,
     tint: Color = Color.White, desc: String? = null, onTap: () -> Unit,
 ) {
-    val tap by rememberUpdatedState(onTap)
-    var down by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (down) 0.86f else 1f, spring(Spec.MEDIA_PRESS_DAMPING, Spec.MEDIA_PRESS_STIFFNESS), label = "btn")
     Box(
-        Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape).background(bg)
-            .pointerInput(Unit) { detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }, onTap = { tap() }) },
+        Modifier.size(size)
+            .then(if (desc != null) Modifier.semantics { contentDescription = desc; role = Role.Button } else Modifier)
+            .pressable(onTap = onTap).clip(CircleShape).background(bg),
         contentAlignment = Alignment.Center,
-    ) { Icon(painter, desc, Modifier.size(iconSize), tint = tint) }
+    ) { Icon(painter, null, Modifier.size(iconSize), tint = tint) }
 }
 
 @Composable

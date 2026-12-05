@@ -169,9 +169,6 @@ fun VpnExpanded(v: VpnInfo, screenOn: Boolean, actions: IslandActions) {
             lastRx = r; lastTx = t
         }
     }
-    // vpn_btn_press_scale: 0.88 with damping 0.5, stiffness 1500
-    var down by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (down) 0.88f else 1f, spring(0.5f, 1500f), label = "vpn_btn_press_scale")
     Row(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).clip(CircleShape).background(IOS.CallGreen.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
             Glyph(R.drawable.ic_activity_vpn, IOS.CallGreen, 22.dp)
@@ -194,13 +191,9 @@ fun VpnExpanded(v: VpnInfo, screenOn: Boolean, actions: IslandActions) {
             }
         }
         Box(
-            Modifier.graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape).background(Key)
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onPress = { down = true; tryAwaitRelease(); down = false },
-                        onTap = { actions.openSettings(android.provider.Settings.ACTION_VPN_SETTINGS) },
-                    )
-                }
+            // vpn_btn_press_scale: 0.88 with damping 0.5, stiffness 1500
+            Modifier.pressable(0.88f) { actions.openSettings(android.provider.Settings.ACTION_VPN_SETTINGS) }
+                .clip(CircleShape).background(Key)
                 .padding(horizontal = 14.dp, vertical = 9.dp),
         ) { Text("Disconnect", color = IOS.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
     }
@@ -228,8 +221,8 @@ fun AdbExpanded(a: AdbInfo, actions: IslandActions) {
             Text(a.address ?: "Connected", color = AdbCyan, style = mono(13.sp))
         }
         Box(
-            Modifier.clip(CircleShape).background(Key)
-                .pointerInput(Unit) { detectTapGestures { actions.openSettings(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS) } }
+            Modifier.pressable(0.9f) { actions.openSettings(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS) }
+                .clip(CircleShape).background(Key)
                 .padding(horizontal = 14.dp, vertical = 9.dp),
         ) { Text("Settings", color = AdbCyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
     }
@@ -276,9 +269,9 @@ fun LowBatteryExpanded(e: LowBatteryEvent, actions: IslandActions) {
             if (actions.canToggleLowPower()) {
                 Spacer(Modifier.height(6.dp))
                 Box(
-                    Modifier.clip(CircleShape).background(if (lowPower) IOS.LowPowerYellow else IOS.LowPowerYellow.copy(alpha = 0.18f))
-                        .pointerInput(Unit) { detectTapGestures { lowPower = !lowPower; actions.lowPower(lowPower) } }
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    Modifier.pressable(0.92f) { lowPower = !lowPower; actions.lowPower(lowPower) }
+                        .clip(CircleShape).background(if (lowPower) IOS.LowPowerYellow else IOS.LowPowerYellow.copy(alpha = 0.18f))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) { Text("Low Power Mode", color = if (lowPower) Color.Black else IOS.LowPowerYellow, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
             }
         }

@@ -25,7 +25,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -420,8 +423,10 @@ fun IslandRoot(
                 .clip(RoundedCornerShape(corner.value.dp))
                 .islandSurface(accent, glow, target.expanded, corner.value, -islandX, cfg.heightDp, accent2)
                 .pointerInput(Unit) {
-                    detectTapGestures(
-                        onPress = { pressed = true; tryAwaitRelease(); pressed = false },
+                    // Only touches that no button inside took: pressing a button no longer squeezes
+                    // the whole island, and holding one no longer long-presses the island shut.
+                    detectSurfaceTaps(
+                        onPress = { pressed = it },
                         onTap = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val p = currentPrimary
@@ -457,15 +462,18 @@ fun IslandRoot(
                         },
                     )
                 }
-                .pointerInput(Unit) {
+                .then(
                     // Swipe sideways on the compact island to move through the activity stack.
-                    var dx = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { dx = 0f },
-                        onHorizontalDrag = { _, d -> dx += d },
-                        onDragEnd = { if (!expandedNow && abs(dx) > 50f) Island.cycle(if (dx < 0) 1 else -1) },
-                    )
-                },
+                    // Not attached while expanded, where it would only steal touches from buttons and the seek bar.
+                    if (target.expanded) Modifier else Modifier.pointerInput(Unit) {
+                        var dx = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { dx = 0f },
+                            onHorizontalDrag = { _, d -> dx += d },
+                            onDragEnd = { if (abs(dx) > 50f) Island.cycle(if (dx < 0) 1 else -1) },
+                        )
+                    }
+                ),
         ) {
             AnimatedContent(
                 targetState = key,
@@ -551,3 +559,35 @@ fun Modifier.islandSurface(
             androidx.compose.ui.geometry.CornerRadius(cr), style = androidx.compose.ui.graphics.drawscope.Stroke(sw),
         )
     }
+
+
+/**
+ * Tap / long-press for the island surface itself. Unlike detectTapGestures it ignores a touch
+ * whose down a child (a button, the seek bar, the reply field) already took, so those keep working
+ * without the island reacting to the same touch underneath them.
+ */
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectSurfaceTaps(
+    onPress: (Boolean) -> Unit,
+    onTap: () -> Unit,
+    onLongPress: () -> Unit,
+) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = true)
+    down.consume()
+    onPress(true)
+    try {
+        var up: androidx.compose.ui.input.pointer.PointerInputChange? = null
+        val done = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+            up = waitForUpOrCancellation()
+            true
+        }
+        if (done == null) {
+            onLongPress()
+            // Swallow the rest of this touch so lifting the finger doesn't also count as a tap.
+            waitForUpOrCancellation()?.consume()
+        } else {
+            up?.let { it.consume(); onTap() }
+        }
+    } finally {
+        onPress(false)
+    }
+}

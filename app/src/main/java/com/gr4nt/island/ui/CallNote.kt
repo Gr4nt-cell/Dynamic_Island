@@ -281,12 +281,9 @@ fun NoteExpanded(n: NoteEvent, actions: IslandActions) {
 /** "Reply" pill (p5/z3.d): 28 dp tall, #0A2E5C, 12.5 sp semibold #2E96FF, press scale 0.93. */
 @Composable
 private fun ReplyTrigger(onClick: () -> Unit) {
-    var down by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (down) 0.93f else 1f, spring(0.65f, 420f), label = "replyTriggerScale")
     Row(Modifier.fillMaxWidth().padding(start = 54.dp)) {
         Row(
-            Modifier.height(28.dp).graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape).background(ReplyBg)
-                .pointerInput(Unit) { detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }, onTap = { onClick() }) }
+            Modifier.height(28.dp).pressable(0.93f, onTap = onClick).clip(CircleShape).background(ReplyBg)
                 .padding(horizontal = 11.dp),
             horizontalArrangement = Arrangement.spacedBy(4.5.dp),
             verticalAlignment = Alignment.CenterVertically,

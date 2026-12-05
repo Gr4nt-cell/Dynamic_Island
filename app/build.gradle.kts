@@ -14,8 +14,8 @@ android {
         applicationId = "com.gr4nt.island"
         minSdk = 29
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.7.1"
+        versionCode = 16
+        versionName = "1.7.2"
     }
 
     // Signing comes from outside the repo (this repo is public — never commit a keystore):

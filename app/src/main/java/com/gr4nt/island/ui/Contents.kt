@@ -225,9 +225,15 @@ fun MusicExpanded(m: MusicInfo, animate: Boolean, actions: IslandActions) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Icons.Rounded.FastRewind, Color.Transparent, 44.dp, 30.dp, nudge = -6f) { actions.media(m.token, "prev") }
             // play/pause morph (320 ms)
-            Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-                AnimatedContent(m.playing, transitionSpec = { fadeIn(tween(Spec.PLAY_MORPH_MS)) togetherWith fadeOut(tween(Spec.PLAY_MORPH_MS)) }, label = "morph_progress") { playing ->
-                    RoundButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, Color.Transparent, 52.dp, 40.dp) { actions.media(m.token, "toggle") }
+            // One fixed button; only the glyph morphs (320 ms), so a tap mid-morph always lands.
+            // The glyph flips straight away; the player's own state takes over once it reports back.
+            var flipped by remember(m.playing) { mutableStateOf<Boolean?>(null) }
+            Box(
+                Modifier.size(52.dp).pressable { flipped = !(flipped ?: m.playing); actions.media(m.token, "toggle") },
+                contentAlignment = Alignment.Center,
+            ) {
+                AnimatedContent(flipped ?: m.playing, transitionSpec = { fadeIn(tween(Spec.PLAY_MORPH_MS)) togetherWith fadeOut(tween(Spec.PLAY_MORPH_MS)) }, label = "morph_progress") { playing ->
+                    Ic(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, Color.White, 40.dp)
                 }
             }
             RoundButton(Icons.Rounded.FastForward, Color.Transparent, 44.dp, 30.dp, nudge = 6f) { actions.media(m.token, "next") }
