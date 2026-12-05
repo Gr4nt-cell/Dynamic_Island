@@ -429,8 +429,8 @@ fun IslandRoot(
                             val p = currentPrimary
                             when {
                                 p is NoteEvent -> if (!p.replying) { actions.open(p.intent); Island.dismiss(p.id) }
-                                // A tap on a call (compact or expanded) goes straight to the call screen.
-                                p is CallInfo -> { actions.showCall(); if (!p.ringing) Island.collapse() }
+                                // Compact call: tap opens the big call card. Big call card: tap opens the call screen.
+                                p is CallInfo -> if (expandedNow) actions.showCall() else Island.expand()
                                 // Tap on empty space in the expanded island opens the activity's app.
                                 expandedNow && p != null -> { openTarget(p, actions); Island.collapse() }
                                 p.expandedSize() != null -> Island.expand()
