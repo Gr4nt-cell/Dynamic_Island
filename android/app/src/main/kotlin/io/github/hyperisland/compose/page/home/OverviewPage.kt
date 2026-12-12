@@ -1,5 +1,6 @@
 package io.github.hyperisland.compose.page.home
 
+import io.github.hyperisland.data.AppEnablementPreferences
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -97,7 +98,9 @@ internal class HomeOverviewState(private val prefs: FlutterPrefsRepository) {
     private val refreshMutex = Mutex()
 
     fun onPreferenceChanged(key: String) {
-        if (key == "pref_generic_whitelist") enabledAppCount = prefs.enabledAppCount()
+        if (key == AppEnablementPreferences.WHITELIST || key == AppEnablementPreferences.ALL_APPS) {
+            enabledAppCount = prefs.enabledAppCount()
+        }
         if (key.startsWith("pref_app_config_")) {
             toastEnabledAppCount = prefs.toastEnabledAppCount()
         }
@@ -337,7 +340,7 @@ private fun StatusGrid(
                 StatusCard(status, appVersion, Modifier.weight(1f).height(112.dp), onSendTest, onCustomTest)
                 StatCard(
                     title = stringResource(R.string.enabled_app_islands),
-                    value = enabledAppCount.toString(),
+                    value = if (enabledAppCount < 0) stringResource(R.string.all_apps_short) else enabledAppCount.toString(),
                     modifier = Modifier.weight(1f).height(112.dp),
                     onClick = onOpenApps,
                 )
@@ -361,7 +364,7 @@ private fun StatusGrid(
                 ) {
                     StatCard(
                         title = stringResource(R.string.enabled_app_islands),
-                        value = enabledAppCount.toString(),
+                        value = if (enabledAppCount < 0) stringResource(R.string.all_apps_short) else enabledAppCount.toString(),
                         modifier = Modifier.weight(1f),
                         onClick = onOpenApps,
                     )

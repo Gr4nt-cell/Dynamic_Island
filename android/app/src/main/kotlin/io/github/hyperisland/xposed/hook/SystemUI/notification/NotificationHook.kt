@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.service.notification.StatusBarNotification
 import io.github.hyperisland.utils.getAppIcon
 import io.github.hyperisland.utils.resolveDynamicHighlightColor
+import io.github.hyperisland.xposed.AppEnablement
 import io.github.hyperisland.xposed.ConfigManager
 import io.github.hyperisland.xposed.hook.BaseHook
 import io.github.hyperisland.xposed.hook.SystemUI.outline.IslandOuterGlowHook
@@ -61,8 +62,6 @@ object GenericProgressHook : BaseHook() {
     override fun onConfigChanged() {
         clearAllCaches()
     }
-
-    @Volatile private var cachedWhitelist: Map<String, Set<String>>? = null
 
     /**
      * LRU 缓存：accessOrder=true 时，get/put 都会将被访问的条目移到尾部，
@@ -170,7 +169,7 @@ object GenericProgressHook : BaseHook() {
     }
 
     private fun clearAllCaches() {
-        cachedWhitelist = null
+        AppEnablement.invalidate()
         cachedTemplates.clear()
         cachedChannelSettings.clear()
         lastProgressCache.clear()
@@ -187,23 +186,6 @@ object GenericProgressHook : BaseHook() {
             .takeIf { it.isNotBlank() } ?: NotificationIslandNotification.TEMPLATE_ID
         cachedTemplates[cacheKey] = template
         return template
-    }
-
-    private fun loadWhitelist(module: XposedModule): Map<String, Set<String>> {
-        cachedWhitelist?.let { return it }
-        val csv = ConfigManager.getString("pref_generic_whitelist")
-        val map = csv.split(",")
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .associate { pkg ->
-                val channelCsv = ConfigManager.getString("pref_channels_$pkg")
-                val channels = if (channelCsv.isBlank()) emptySet()
-                else channelCsv.split(",").filter { it.isNotBlank() }.toSet()
-                pkg to channels
-            }
-        if (map.isNotEmpty()) cachedWhitelist = map
-        log(module) { "whitelist loaded (${map.size} apps): ${map.keys}" }
-        return map
     }
 
     override fun onInit(module: XposedModule, param: PackageLoadedParam) {
@@ -366,8 +348,16 @@ object GenericProgressHook : BaseHook() {
             }
 
             if (!isHyperIslandProxy) {
-                val allowedChannels = loadWhitelist(module)[pkg] ?: return
-                if (allowedChannels.isNotEmpty() && channelId !in allowedChannels) return
+                // All apps are on by default; see AppEnablementPreferences.
+                when (val decision = AppEnablement.decide(pkg)) {
+                    AppEnablement.Decision.Off -> return
+                    is AppEnablement.Decision.Automatic -> {
+                        if (AppEnablement.skipForAutomatic(notif)) return
+                        if (decision.channels.isNotEmpty() && channelId !in decision.channels) return
+                    }
+                    is AppEnablement.Decision.Explicit ->
+                        if (decision.channels.isNotEmpty() && channelId !in decision.channels) return
+                }
             }
 
             val sceneDecision = SceneBehavior.resolve(

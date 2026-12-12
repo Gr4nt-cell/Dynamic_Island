@@ -1486,4 +1486,8 @@
     <string name="ext_status_bar_scroll_double_tap">Double tap</string>
     <string name="ext_status_bar_scroll_disabled">Disabled</string>
     <string name="ext_status_bar_scroll_long_press">Long press</string>
+    <string name="all_apps_short">All</string>
+    <string name="all_apps_auto_enable">Turn on all apps automatically</string>
+    <string name="expand_camera_wrap">Wrap around the camera</string>
+    <string name="expand_camera_wrap_summary">Expanded island and all cards, media included, start at the island\'s top edge so the front camera sits inside them, like iOS</string>
 </resources>

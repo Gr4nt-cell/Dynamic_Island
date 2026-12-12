@@ -7,12 +7,15 @@ import androidx.compose.ui.res.stringResource
 import io.github.hyperisland.R
 import io.github.hyperisland.compose.data.FlutterPrefsRepository
 import io.github.hyperisland.compose.component.AppCard
+import io.github.hyperisland.compose.component.PreferenceSwitch
 import io.github.hyperisland.compose.component.SectionTitle
+import io.github.hyperisland.compose.data.rememberBooleanPreference
 import io.github.hyperisland.data.IslandCornerPreferences
 import io.github.hyperisland.data.ExpandedCollapsePreferences as Keys
 
 @Composable
 internal fun AppearanceSizePage(prefs: FlutterPrefsRepository, onBack: () -> Unit) {
+    val cameraWrap = rememberBooleanPreference(prefs, Keys.CAMERA_WRAP, Keys.DEFAULT_CAMERA_WRAP)
     AppearanceDetailPage(title = stringResource(R.string.appearance_size), onBack = onBack) {
         item {
             SectionTitle(stringResource(R.string.island_position_size))
@@ -36,6 +39,15 @@ internal fun AppearanceSizePage(prefs: FlutterPrefsRepository, onBack: () -> Uni
         item {
             SectionTitle(stringResource(R.string.expand_layout_section))
             AppCard(modifier = Modifier.fillMaxWidth()) {
+                PreferenceSwitch(
+                    title = stringResource(R.string.expand_camera_wrap),
+                    summary = stringResource(R.string.expand_camera_wrap_summary),
+                    icon = null,
+                    checked = cameraWrap.value,
+                ) { enabled ->
+                    cameraWrap.value = enabled
+                    prefs.putBoolean(Keys.CAMERA_WRAP, enabled)
+                }
                 LongPreferenceSlider(prefs, Keys.TOP_GAP, R.string.expand_layout_top_gap,
                     -1, 30, Keys.DEFAULT_TOP_GAP, followSystemAtDefault = true)
                 LongPreferenceSlider(prefs, Keys.CONTENT_TOP_GAP, R.string.expand_layout_content_top_gap,

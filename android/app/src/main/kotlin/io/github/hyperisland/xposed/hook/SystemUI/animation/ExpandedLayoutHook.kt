@@ -52,15 +52,20 @@ object ExpandedLayoutHook : BaseHook() {
     @Volatile private var enabled = false
     @Volatile private var contentTopGapDp = 0
     @Volatile private var topGapDp = -1
+    @Volatile private var cameraWrap = false
 
     override fun getTag() = "HyperIsland[ExpandedLayout]"
 
     override fun onConfigChanged() {
-        topGapDp = ConfigManager.getInt(ExpandedCollapsePreferences.TOP_GAP,
+        cameraWrap = ConfigManager.getBoolean(ExpandedCollapsePreferences.CAMERA_WRAP,
+            ExpandedCollapsePreferences.DEFAULT_CAMERA_WRAP)
+        val rawTopGap = ConfigManager.getInt(ExpandedCollapsePreferences.TOP_GAP,
             ExpandedCollapsePreferences.DEFAULT_TOP_GAP.toInt())
+        // Camera wrap anchors the card at the island's own top edge unless the user chose a gap.
+        topGapDp = if (cameraWrap && rawTopGap < 0) 0 else rawTopGap
         contentTopGapDp = ConfigManager.getInt(ExpandedCollapsePreferences.CONTENT_TOP_GAP,
             ExpandedCollapsePreferences.DEFAULT_CONTENT_TOP_GAP.toInt())
-        enabled = topGapDp >= 0 || contentTopGapDp > 0
+        enabled = cameraWrap || topGapDp >= 0 || contentTopGapDp > 0
         mainHandler.post {
             runCatching {
             if (!enabled) {
@@ -275,7 +280,8 @@ object ExpandedLayoutHook : BaseHook() {
 
     private fun applyContentGap(owner: View, supportedOverride: Boolean? = null) {
         val slot = contentSlot(owner) ?: return
-        if (supportedOverride != true && !supported(owner) || contentTopGapDp == 0) {
+        val extra = if (supportedOverride != true && !supported(owner)) 0 else contentGapPx(owner, slot)
+        if (extra <= 0) {
             restorePadding(slot)
             return
         }
@@ -284,7 +290,6 @@ object ExpandedLayoutHook : BaseHook() {
             Padding(slot.paddingLeft, slot.paddingTop, slot.paddingRight, slot.paddingBottom)
                 .also { originalPadding[slot] = it }
         }
-        val extra = (contentTopGapDp * slot.resources.displayMetrics.density + .5f).toInt()
         val top = saved.top + extra
         // Fixed-height hosts do not grow when padding changes (common for media cards).
         // Expand only their outer slot; keep notification child dimensions untouched.
@@ -306,6 +311,44 @@ object ExpandedLayoutHook : BaseHook() {
             slot.setPadding(saved.left, top, saved.right, saved.bottom)
         }
     }
+
+    /** Extra top padding for the expanded content: cutout clearance (camera wrap) + user gap. */
+    private fun contentGapPx(owner: View, slot: View): Int {
+        val density = slot.resources.displayMetrics.density
+        val userGap = (contentTopGapDp * density + .5f).toInt()
+        if (!cameraWrap) return userGap
+        return cameraClearancePx(owner, density) + userGap
+    }
+
+    /**
+     * Distance from the expanded card's top edge to just below the front camera. The card's top is
+     * the island top (getIslandViewMarginTop, in window coordinates; the island window starts at the
+     * top of the screen), so the clearance is the cutout's bottom minus that top, plus a small margin
+     * so text never touches the lens ring. Falls back to the stock small-island height.
+     */
+    private fun cameraClearancePx(owner: View, density: Float): Int {
+        val margin = (CAMERA_MARGIN_DP * density + .5f).toInt()
+        val islandTop = runCatching {
+            (findMethod(owner.javaClass, "getIslandViewMarginTop")?.invoke(owner) as? Number)?.toInt()
+        }.getOrNull() ?: 0
+        val screenOffset = IntArray(2).also { runCatching { owner.rootView.getLocationOnScreen(it) } }[1]
+        val cutoutBottom = runCatching {
+            val cutout = owner.rootWindowInsets?.displayCutout
+                ?: owner.display?.cutout
+            val rect = cutout?.boundingRectTop
+            if (rect == null || rect.isEmpty) null else rect.bottom - screenOffset
+        }.getOrNull()
+        val clearance = if (cutoutBottom != null) {
+            cutoutBottom - islandTop
+        } else {
+            (FALLBACK_CAMERA_HEIGHT_DP * density + .5f).toInt()
+        }
+        return (clearance + margin).coerceIn(0, (MAX_CAMERA_CLEARANCE_DP * density).toInt())
+    }
+
+    private const val CAMERA_MARGIN_DP = 6f
+    private const val FALLBACK_CAMERA_HEIGHT_DP = 28f
+    private const val MAX_CAMERA_CLEARANCE_DP = 64f
 
     private fun restorePadding(slot: View) {
         fixedHeights.remove(slot)?.let { saved ->
@@ -329,7 +372,7 @@ object ExpandedLayoutHook : BaseHook() {
      * wrap_content = child + padding and the bottom blank area stops accumulating.
      */
     private fun compensateExpandedHeight(owner: View, data: Any?) {
-        if (!enabled || contentTopGapDp <= 0 || !supported(owner)) return
+        if (!enabled || !supported(owner)) return
         val slot = contentSlot(owner) ?: return
         val saved = originalPadding[slot] ?: return
         val extra = slot.paddingTop - saved.top

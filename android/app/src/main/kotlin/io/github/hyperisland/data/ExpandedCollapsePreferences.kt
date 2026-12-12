@@ -20,6 +20,14 @@ object ExpandedCollapsePreferences {
     const val CONTENT_TOP_GAP = "pref_expand_content_top_gap"
     const val DEFAULT_TOP_GAP = -1L
     const val DEFAULT_CONTENT_TOP_GAP = 0L
+    /**
+     * iOS-style camera wrap: the expanded island and every expanded card (media included) start
+     * at the island's top edge so the front camera sits inside them, and their content is pushed
+     * below the cutout. Top spacing then defaults to 0 and content top spacing adds to the
+     * automatic cutout clearance.
+     */
+    const val CAMERA_WRAP = "pref_expand_camera_wrap"
+    const val DEFAULT_CAMERA_WRAP = true
     const val ENABLED = "pref_expand_collapse_animation_enabled"
     const val TRANSPARENCY_START = "pref_expand_collapse_transparency_start"
     const val TRANSPARENCY_END = "pref_expand_collapse_transparency_end"

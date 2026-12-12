@@ -1,5 +1,6 @@
 package io.github.hyperisland.compose.page.apps
 
+import io.github.hyperisland.data.AppEnablementPreferences
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -98,7 +99,7 @@ internal fun NotificationChannelsPage(
     val darkTheme = MiuixTheme.colorScheme.background.luminance() < 0.5f
     var channels by remember(app.packageName) { mutableStateOf(emptyList<NotificationChannelInfo>()) }
     var enabledChannelIds by remember(app.packageName) { mutableStateOf(prefs.enabledChannelIds(app.packageName)) }
-    var appEnabled by remember(app.packageName) { mutableStateOf(app.packageName in prefs.enabledPackages()) }
+    var appEnabled by remember(app.packageName) { mutableStateOf(prefs.isAppEnabled(app.packageName)) }
     var mediaSettings by remember(app.packageName) {
         mutableStateOf(prefs.mediaNotificationSettings(app.packageName))
     }
@@ -131,13 +132,16 @@ internal fun NotificationChannelsPage(
             channels = loaded
         }
         enabledChannelIds = prefs.enabledChannelIds(app.packageName)
-        appEnabled = app.packageName in prefs.enabledPackages()
+        appEnabled = prefs.isAppEnabled(app.packageName)
         loading = false
     }
     DisposableEffect(prefs, app.packageName) {
         val removeListener = prefs.addChangeListener { key ->
-            if (key == "pref_generic_whitelist") {
-                appEnabled = app.packageName in prefs.enabledPackages()
+            if (key == AppEnablementPreferences.WHITELIST ||
+                key == AppEnablementPreferences.DISABLED ||
+                key == AppEnablementPreferences.ALL_APPS
+            ) {
+                appEnabled = prefs.isAppEnabled(app.packageName)
             } else if (key == "pref_app_config_${app.packageName}") {
                 enabledChannelIds = prefs.enabledChannelIds(app.packageName)
                 mediaSettings = prefs.mediaNotificationSettings(app.packageName)

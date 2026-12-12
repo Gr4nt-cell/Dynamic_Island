@@ -1,5 +1,6 @@
 package io.github.hyperisland.compose.data
 
+import io.github.hyperisland.data.AppEnablementPreferences
 import android.content.Context
 import android.content.SharedPreferences
 import io.github.hyperisland.utils.IslandBehaviorConfig
@@ -227,26 +228,60 @@ class FlutterPrefsRepository(context: Context) {
         return { prefs.unregisterOnSharedPreferenceChangeListener(delegate) }
     }
 
-    fun enabledAppCount(): Int = getString("pref_generic_whitelist")
-        .split(',')
-        .count { it.trim().isNotEmpty() }
+    /** True when every app is on by default (see [AppEnablementPreferences]). */
+    fun allAppsEnabled(): Boolean =
+        getBoolean(AppEnablementPreferences.ALL_APPS, AppEnablementPreferences.DEFAULT_ALL_APPS)
 
-    fun enabledPackages(): Set<String> = getString("pref_generic_whitelist")
-        .split(',')
-        .map(String::trim)
-        .filter(String::isNotEmpty)
-        .toSet()
+    fun setAllAppsEnabled(enabled: Boolean) {
+        putBoolean(AppEnablementPreferences.ALL_APPS, enabled)
+    }
+
+    /** Number of explicitly enabled apps, or -1 when every app is on by default. */
+    fun enabledAppCount(): Int = if (allAppsEnabled()) -1 else enabledPackages().size
+
+    /** Apps the user switched on by hand (the whitelist). */
+    fun enabledPackages(): Set<String> =
+        AppEnablementPreferences.parseCsv(getString(AppEnablementPreferences.WHITELIST))
+
+    /** Apps the user switched off while "all apps" is on. */
+    fun disabledPackages(): Set<String> =
+        AppEnablementPreferences.parseCsv(getString(AppEnablementPreferences.DISABLED))
+
+    fun isAppEnabled(packageName: String): Boolean {
+        if (packageName in AppEnablementPreferences.ALWAYS_EXCLUDED) return false
+        if (packageName in disabledPackages()) return false
+        return allAppsEnabled() || packageName in enabledPackages()
+    }
+
+    /** Effective enabled set among [packageNames], for list pages. */
+    fun effectiveEnabledPackages(packageNames: Collection<String>): Set<String> {
+        val all = allAppsEnabled()
+        val enabled = enabledPackages()
+        val disabled = disabledPackages()
+        return packageNames.filterTo(mutableSetOf()) { pkg ->
+            pkg !in AppEnablementPreferences.ALWAYS_EXCLUDED && pkg !in disabled &&
+                (all || pkg in enabled)
+        }
+    }
 
     fun setAppEnabled(packageName: String, enabled: Boolean) {
-        val packages = enabledPackages().toMutableSet()
-        if (enabled) packages += packageName else packages -= packageName
-        putString("pref_generic_whitelist", packages.joinToString(","))
+        setAppsEnabled(listOf(packageName), enabled)
     }
 
     fun setAppsEnabled(packageNames: Collection<String>, enabled: Boolean) {
+        val targets = packageNames.toSet()
         val packages = enabledPackages().toMutableSet()
-        if (enabled) packages += packageNames else packages -= packageNames.toSet()
-        putString("pref_generic_whitelist", packages.joinToString(","))
+        val disabled = disabledPackages().toMutableSet()
+        if (enabled) {
+            disabled -= targets
+            if (!allAppsEnabled()) packages += targets
+        } else {
+            packages -= targets
+            disabled += targets
+        }
+        putString(AppEnablementPreferences.WHITELIST, packages.joinToString(","))
+        if (disabled.isEmpty()) remove(AppEnablementPreferences.DISABLED)
+        else putString(AppEnablementPreferences.DISABLED, disabled.joinToString(","))
     }
 
     fun foregroundExcludedPackages(): Set<String> = getString(KEY_FOREGROUND_EXCLUDED)

@@ -1492,4 +1492,8 @@
     <string name="ext_status_bar_scroll_double_tap">双击</string>
     <string name="ext_status_bar_scroll_disabled">禁用</string>
     <string name="ext_status_bar_scroll_long_press">长按</string>
+    <string name="all_apps_short">全部</string>
+    <string name="all_apps_auto_enable">自动启用所有应用</string>
+    <string name="expand_camera_wrap">环绕前置摄像头</string>
+    <string name="expand_camera_wrap_summary">展开的岛和所有卡片（包括媒体卡片）从岛顶部开始，像 iOS 一样把前置摄像头包在里面</string>
 </resources>

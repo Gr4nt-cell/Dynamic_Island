@@ -1,5 +1,6 @@
 package io.github.hyperisland.compose.service
 
+import io.github.hyperisland.data.AppEnablementPreferences
 import android.content.Context
 import android.content.SharedPreferences
 import io.github.hyperisland.compose.theme.MAX_UI_GLASS_BLUR_RADIUS
@@ -181,7 +182,12 @@ internal object ConfigBackupService {
     fun cleanDisabled(context: Context): Int {
         val prefs = prefs(context)
         migrateLegacyPrefs(prefs)
-        val enabledPackages = csv(logicalEntries(prefs)[whitelistKey] as? String)
+        val logical = logicalEntries(prefs)
+        val whitelisted = csv(logical[whitelistKey] as? String)
+        val disabledPackages = csv(logical[AppEnablementPreferences.DISABLED] as? String)
+        val allApps = (logical[AppEnablementPreferences.ALL_APPS] as? Boolean)
+            ?: AppEnablementPreferences.DEFAULT_ALL_APPS
+        fun isEnabled(pkg: String) = pkg !in disabledPackages && (allApps || pkg in whitelisted)
         val editor = prefs.edit()
         var count = 0
         logicalEntries(prefs).forEach { (key, value) ->
@@ -193,7 +199,7 @@ internal object ConfigBackupService {
                 config.remove("toast")
                 count++
             }
-            if (packageName !in enabledPackages) {
+            if (!isEnabled(packageName)) {
                 if (config.remove("notification") != null) count++
                 if (config.remove("channels") != null) count++
             } else {

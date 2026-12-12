@@ -1,5 +1,6 @@
 package io.github.hyperisland.compose.page
 
+import io.github.hyperisland.data.AppEnablementPreferences
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -133,7 +134,7 @@ internal fun AppsPage(
     var configRevision by remember { mutableIntStateOf(0) }
     // Keep enabled-first ordering stable while switches are changed; refresh replaces these snapshots.
     var notificationSortEnabledPackages by remember {
-        mutableStateOf(prefs.enabledPackages())
+        mutableStateOf(prefs.effectiveEnabledPackages(allApps.map { it.packageName }))
     }
     var toastSortEnabledPackages by remember {
         mutableStateOf(
@@ -145,7 +146,7 @@ internal fun AppsPage(
     }
 
     fun updateSortSnapshots(apps: List<InstalledApp>) {
-        notificationSortEnabledPackages = prefs.enabledPackages()
+        notificationSortEnabledPackages = prefs.effectiveEnabledPackages(apps.map { it.packageName })
         toastSortEnabledPackages = apps.asSequence()
             .filter { prefs.isToastEnabled(it.packageName) }
             .map { it.packageName }
@@ -189,12 +190,19 @@ internal fun AppsPage(
     }
     DisposableEffect(prefs) {
         val removeListener = prefs.addChangeListener { key ->
-            if (key == "pref_generic_whitelist" || key.startsWith("pref_app_config_")) configRevision++
+            if (key == AppEnablementPreferences.WHITELIST ||
+                key == AppEnablementPreferences.DISABLED ||
+                key == AppEnablementPreferences.ALL_APPS ||
+                key.startsWith("pref_app_config_")
+            ) configRevision++
         }
         onDispose(removeListener)
     }
 
-    val enabledPackages = remember(configRevision) { prefs.enabledPackages() }
+    val allAppsMode = remember(configRevision) { prefs.allAppsEnabled() }
+    val enabledPackages = remember(allApps, configRevision) {
+        prefs.effectiveEnabledPackages(allApps.map { it.packageName })
+    }
     val toastEnabledPackages = remember(allApps, configRevision) {
         allApps.asSequence().filter { prefs.isToastEnabled(it.packageName) }.map { it.packageName }.toSet()
     }
@@ -279,7 +287,13 @@ internal fun AppsPage(
                         else prefs.setToastEnabled(packages, false)
                     },
                 ),
-            ),
+            ) + if (selectedMode == 0) listOf(
+                DropdownItem(
+                    text = stringResource(R.string.all_apps_auto_enable),
+                    selected = allAppsMode,
+                    onClick = { prefs.setAllAppsEnabled(!allAppsMode) },
+                ),
+            ) else emptyList(),
         ),
         DropdownEntry(
             items = listOf(

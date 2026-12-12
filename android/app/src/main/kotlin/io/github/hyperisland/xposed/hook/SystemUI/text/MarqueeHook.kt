@@ -1,6 +1,7 @@
 package io.github.hyperisland.xposed.hook
 
 import io.github.hyperisland.xposed.diagnostics.profiledHook
+import io.github.hyperisland.xposed.AppEnablement
 
 import android.service.notification.StatusBarNotification
 import android.os.SystemClock
@@ -38,7 +39,7 @@ object MarqueeHook : BaseHook() {
     override fun onConfigChanged() {
         cachedSpeed = null
         hookedClassLoaders.clear()
-        cachedWhitelist = null
+        AppEnablement.invalidate()
         stopAllMarquees()
     }
 
@@ -444,7 +445,6 @@ object MarqueeHook : BaseHook() {
     private val targetPkg = java.util.Collections.synchronizedMap(WeakHashMap<View, String>())
     private val targetChannel = java.util.Collections.synchronizedMap(WeakHashMap<View, String>())
     private val targetIslandKey = java.util.Collections.synchronizedMap(WeakHashMap<View, String>())
-    @Volatile private var cachedWhitelist: Map<String, Set<String>>? = null
     private val directProxyExpireAt =
         java.util.Collections.synchronizedMap(mutableMapOf<String, Long>())
 
@@ -475,22 +475,6 @@ object MarqueeHook : BaseHook() {
             }
         }
         return candidate
-    }
-
-    private fun loadWhitelist(): Map<String, Set<String>> {
-        cachedWhitelist?.let { return it }
-        val csv = ConfigManager.getString("pref_generic_whitelist")
-        val map = csv.split(",")
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .associate { pkg ->
-                val channelCsv = ConfigManager.getString("pref_channels_$pkg")
-                val channels = if (channelCsv.isBlank()) emptySet()
-                else channelCsv.split(",").filter { it.isNotBlank() }.toSet()
-                pkg to channels
-            }
-        if (map.isNotEmpty()) cachedWhitelist = map
-        return map
     }
 
     override fun onInit(module: XposedModule, param: PackageLoadedParam) {
@@ -585,8 +569,7 @@ object MarqueeHook : BaseHook() {
                             
                             val isToastSource = channelId == "toast"
                             if (!isToastSource) {
-                                val whitelist = loadWhitelist()
-                                val allowedChannels = whitelist[pkgName]
+                                val allowedChannels = AppEnablement.allowedChannels(pkgName)
                                 if (allowedChannels == null) {
                                     traverseAndApplyMarquee(islandView, false)
                                     return@intercept result

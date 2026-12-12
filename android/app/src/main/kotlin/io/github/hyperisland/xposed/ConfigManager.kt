@@ -1,6 +1,7 @@
 package io.github.hyperisland.xposed
 
 import android.content.SharedPreferences
+import io.github.hyperisland.data.AppEnablementPreferences
 import io.github.hyperisland.data.RemotePrefsRouting
 import io.github.libxposed.api.XposedModule
 import org.json.JSONObject
@@ -22,6 +23,7 @@ object ConfigManager {
 
     private val shardPrefs = arrayOfNulls<SharedPreferences>(RemotePrefsRouting.SHARD_COUNT)
     private val appConfigCache = ConcurrentHashMap<String, CachedAppConfig>()
+    private val configuredPackageCache = ConcurrentHashMap<String, String>()
 
     @Volatile private var appPackagesCache = AppPackagesCache("", emptyList())
 
@@ -235,11 +237,33 @@ object ConfigManager {
             if (!key.startsWith(prefix)) continue
             val rest = key.removePrefix(prefix)
             val pkg = appPackages().firstOrNull { rest == it || rest.startsWith("${it}_") }
+                ?: configuredPackageFor(rest)
                 ?: continue
             if (rest.length <= pkg.length + 1) continue
             return ChannelField(pkg, rest.substring(pkg.length + 1), name)
         }
         return null
+    }
+
+    /**
+     * Apps enabled through "all apps" are not in the whitelist, so their channel keys
+     * (`<prefix><pkg>_<channel>`) can't be split by the whitelist. Fall back to the longest
+     * prefix that has its own `pref_app_config_<pkg>` JSON.
+     */
+    private fun configuredPackageFor(rest: String): String? {
+        configuredPackageCache[rest]?.let { return it.ifEmpty { null } }
+        var found = ""
+        var index = rest.lastIndexOf('_')
+        while (index > 0) {
+            val candidate = rest.substring(0, index)
+            val key = "pref_app_config_$candidate"
+            val exists = try { prefsForKey(key)?.contains(fk(key)) == true } catch (_: Throwable) { false }
+            if (exists) { found = candidate; break }
+            index = rest.lastIndexOf('_', index - 1)
+        }
+        if (configuredPackageCache.size >= 1024) configuredPackageCache.clear()
+        configuredPackageCache[rest] = found
+        return found.ifEmpty { null }
     }
 
     private fun appPackages(): List<String> {
@@ -259,6 +283,8 @@ object ConfigManager {
 
     private fun invalidateCaches(key: String?) {
         if (key == null) {
+            configuredPackageCache.clear()
+            AppEnablement.invalidate()
             appConfigCache.clear()
             appPackagesCache = AppPackagesCache("", emptyList())
             return
@@ -266,8 +292,14 @@ object ConfigManager {
         val rawKey = key.removePrefix(RemotePrefsRouting.KEY_PREFIX)
         if (rawKey.startsWith("pref_app_config_")) {
             appConfigCache.remove(rawKey.removePrefix("pref_app_config_"))
+            configuredPackageCache.clear()
+            AppEnablement.invalidate()
+        }
+        if (rawKey == AppEnablementPreferences.ALL_APPS || rawKey == AppEnablementPreferences.DISABLED) {
+            AppEnablement.invalidate()
         }
         if (rawKey == "pref_generic_whitelist") {
+            AppEnablement.invalidate()
             appPackagesCache = AppPackagesCache("", emptyList())
         }
     }
