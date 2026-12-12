@@ -68,6 +68,10 @@ object ExpandedLayoutHook : BaseHook() {
         enabled = cameraWrap || topGapDp >= 0 || contentTopGapDp > 0
         mainHandler.post {
             runCatching {
+            if (!cameraWrap) {
+                wrapShift.keys.toList().forEach { root -> wrapShift.remove(root)?.let { root.translationY = it } }
+                hiddenSiblings.keys.toList().forEach { v -> hiddenSiblings.remove(v)?.let { v.alpha = it } }
+            }
             if (!enabled) {
                 lifted.keys.toList().forEach(::restore)
                 originalPadding.keys.toList().forEach(::restorePadding)
@@ -89,6 +93,10 @@ object ExpandedLayoutHook : BaseHook() {
     private fun install(module: XposedModule, loader: ClassLoader) {
         val base = runCatching { Class.forName(BASE, false, loader) }.getOrNull() ?: return
         if (hooked.contains(base)) return
+        hookModule = module
+        // Camera wrap must not depend on the stricter hooks below: register every real and
+        // fake content view as soon as it is built, then position it from the pre-draw pass.
+        installWatchHooks(module, loader)
         try {
             val expandedY = base.getDeclaredMethod("getExpandedViewY")
             val islandTop = base.getDeclaredMethod("getIslandViewMarginTop")
@@ -171,6 +179,32 @@ object ExpandedLayoutHook : BaseHook() {
         }
     }
 
+    @Volatile private var hookModule: XposedModule? = null
+    private val watchHooked = Collections.synchronizedSet(
+        Collections.newSetFromMap(WeakHashMap<Class<*>, Boolean>()),
+    )
+
+    private fun installWatchHooks(module: XposedModule, loader: ClassLoader) {
+        listOf("DynamicIslandContentView", "DynamicIslandContentFakeView").forEach { name ->
+            val clazz = runCatching {
+                Class.forName("miui.systemui.dynamicisland.window.content.$name", false, loader)
+            }.getOrNull() ?: return@forEach
+            if (!watchHooked.add(clazz)) return@forEach
+            clazz.declaredConstructors.forEach { ctor ->
+                runCatching {
+                    module.profiledHook("ExpandedLayoutHook", ctor).intercept { chain ->
+                        val result = chain.proceed()
+                        (chain.thisObject as? View)?.let { owner ->
+                            mainHandler.post { runCatching { watch(owner) } }
+                        }
+                        result
+                    }
+                }
+            }
+            log(module) { "camera-wrap watch installed on $name (${clazz.declaredConstructors.size} ctors)" }
+        }
+    }
+
     private fun stateName(owner: View, getter: String): String? = runCatching {
         accessor(owner, getter)?.invoke(owner)?.javaClass?.simpleName
     }.getOrNull()
@@ -231,6 +265,7 @@ object ExpandedLayoutHook : BaseHook() {
             override fun onViewDetachedFromWindow(v: View) {
                 runCatching {
                 restoreOwner(v)
+                unwrapCamera(v)
                 contentSlot(v)?.let(::restorePadding)
                 val watch = watches.remove(v) ?: return@runCatching
                 watch.observer?.get()?.takeIf { it.isAlive }?.removeOnPreDrawListener(watch.preDraw)
@@ -268,7 +303,115 @@ object ExpandedLayoutHook : BaseHook() {
         }.getOrDefault(false)
         val leaving = stateName(owner, "getLastState") == "Expanded" && animating
         if (topGapDp >= 0 && (expanding || leaving)) lift(owner) else restoreOwner(owner)
+        if (cameraWrap && (expanding || leaving)) {
+            // Fade the other pills only while the real card is open and settled; the fake layer
+            // carries every transition and must stay visible.
+            wrapCamera(owner, hideOthers = expanding && !animating &&
+                owner.javaClass.simpleName == "DynamicIslandContentView")
+        } else unwrapCamera(owner)
     }
+
+    // ── Camera wrap: measured on screen, independent of how SystemUI computed the Y ──
+
+    private val wrapShift = WeakHashMap<View, Float>()
+    private val hiddenSiblings = WeakHashMap<View, Float>()
+
+    private fun cutoutTopRect(view: View): android.graphics.Rect? = runCatching {
+        val cutout = view.rootWindowInsets?.displayCutout ?: view.display?.cutout
+        cutout?.boundingRectTop?.takeUnless { it.isEmpty }
+    }.getOrNull()
+
+    /**
+     * Moves the expanded card so its top edge sits just above the front camera, as on iOS,
+     * whatever SystemUI decided (with two islands it parks the card below the other pill).
+     * The other islands in the window are faded out while the card is open.
+     */
+    private fun wrapCamera(owner: View, hideOthers: Boolean) {
+        val slot = contentSlot(owner) ?: return
+        if (!slot.isShown || slot.height <= 0) return
+        val cutout = cutoutTopRect(owner) ?: return
+        val density = owner.resources.displayMetrics.density
+        val desiredTop = (cutout.top - CAMERA_TOP_PAD_DP * density).coerceAtLeast(0f)
+        val roots = layerRoots(owner)
+        val root = roots.firstOrNull() ?: return
+        val loc = IntArray(2)
+        slot.getLocationOnScreen(loc)
+        val delta = loc[1] - desiredTop
+        if (kotlin.math.abs(delta) >= 1f) {
+            if (!wrapShift.containsKey(root)) {
+                if (wrapShift.size >= 32) return
+                wrapShift[root] = root.translationY
+            }
+            root.translationY -= delta
+            hookModule?.let { m ->
+                log(m) { "camera-wrap shift ${owner.javaClass.simpleName} slotTop=${loc[1]} target=$desiredTop" }
+            }
+        }
+        // With two islands the other pill can live in the same content view (small_island_view)
+        // above the card; the shift would push it under the status bar, so fade it too.
+        val small = runCatching {
+            findMethod(owner.javaClass, "getSmallIslandView")?.invoke(owner) as? View
+        }.getOrNull()
+        if (small != null && small !== slot) {
+            if (hideOthers && small.isShown) {
+                if (!hiddenSiblings.containsKey(small) && hiddenSiblings.size < 32) {
+                    hiddenSiblings[small] = small.alpha
+                }
+                if (hiddenSiblings.containsKey(small) && small.alpha != 0f) small.alpha = 0f
+            } else if (!hideOthers) {
+                restoreView(small)
+            }
+        }
+        val parent = root.parent as? ViewGroup ?: return
+        if (!hideOthers) {
+            restoreSiblings(parent)
+            return
+        }
+        for (i in 0 until parent.childCount) {
+            val sibling = parent.getChildAt(i)
+            if (sibling === root || wrapShift.containsKey(sibling) || containsFake(sibling)) continue
+            if (!sibling.isShown && !hiddenSiblings.containsKey(sibling)) continue
+            if (!hiddenSiblings.containsKey(sibling)) {
+                if (hiddenSiblings.size >= 32) continue
+                hiddenSiblings[sibling] = sibling.alpha
+            }
+            if (sibling.alpha != 0f) sibling.alpha = 0f
+        }
+    }
+
+    private fun restoreView(view: View) {
+        val original = hiddenSiblings.remove(view) ?: return
+        if (view.alpha == 0f) view.alpha = original
+    }
+
+    private fun unwrapCamera(owner: View) {
+        if (wrapShift.isEmpty() && hiddenSiblings.isEmpty()) return
+        runCatching {
+            (findMethod(owner.javaClass, "getSmallIslandView")?.invoke(owner) as? View)?.let(::restoreView)
+        }
+        val root = layerRoots(owner).firstOrNull() ?: return
+        wrapShift.remove(root)?.let { root.translationY = it }
+        (root.parent as? ViewGroup)?.let(::restoreSiblings)
+    }
+
+    private fun restoreSiblings(parent: ViewGroup) {
+        hiddenSiblings.keys.toList().forEach { sibling ->
+            if (sibling.parent === parent) {
+                val original = hiddenSiblings.remove(sibling) ?: return@forEach
+                // Leave it alone if SystemUI changed the alpha meanwhile.
+                if (sibling.alpha == 0f) sibling.alpha = original
+            }
+        }
+    }
+
+    private fun containsFake(view: View, depth: Int = 0): Boolean {
+        if (view.javaClass.simpleName.contains("Fake")) return true
+        if (depth >= 3 || view !is ViewGroup) return false
+        for (i in 0 until view.childCount) if (containsFake(view.getChildAt(i), depth + 1)) return true
+        return false
+    }
+
+    private const val CAMERA_TOP_PAD_DP = 7f
 
     private fun contentSlot(owner: View): View? = runCatching {
         val getter = if (owner.javaClass.simpleName == "DynamicIslandContentFakeView") {
@@ -328,18 +471,10 @@ object ExpandedLayoutHook : BaseHook() {
      */
     private fun cameraClearancePx(owner: View, density: Float): Int {
         val margin = (CAMERA_MARGIN_DP * density + .5f).toInt()
-        val islandTop = runCatching {
-            (findMethod(owner.javaClass, "getIslandViewMarginTop")?.invoke(owner) as? Number)?.toInt()
-        }.getOrNull() ?: 0
-        val screenOffset = IntArray(2).also { runCatching { owner.rootView.getLocationOnScreen(it) } }[1]
-        val cutoutBottom = runCatching {
-            val cutout = owner.rootWindowInsets?.displayCutout
-                ?: owner.display?.cutout
-            val rect = cutout?.boundingRectTop
-            if (rect == null || rect.isEmpty) null else rect.bottom - screenOffset
-        }.getOrNull()
-        val clearance = if (cutoutBottom != null) {
-            cutoutBottom - islandTop
+        val cutout = cutoutTopRect(owner)
+        val clearance = if (cutout != null) {
+            // Card top is CAMERA_TOP_PAD_DP above the cutout (see wrapCamera).
+            cutout.height() + (CAMERA_TOP_PAD_DP * density).toInt()
         } else {
             (FALLBACK_CAMERA_HEIGHT_DP * density + .5f).toInt()
         }
