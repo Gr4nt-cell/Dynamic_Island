@@ -2,7 +2,7 @@ name: Build HyperIsland APK
 
 on:
   push:
-    branches: [hyperisland]
+    branches: [main, hyperisland]
   workflow_dispatch:
 
 permissions:
