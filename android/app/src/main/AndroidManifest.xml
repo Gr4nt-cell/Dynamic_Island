@@ -86,6 +86,16 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity-alias>
+        <!-- Opened by System UI when Reply is tapped on a notification inside the island. -->
+        <activity
+            android:name=".reply.QuickReplyActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:theme="@style/QuickReplyTheme"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
         <receiver android:name=".pet.PetIslandReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

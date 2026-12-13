@@ -20,4 +20,13 @@
         （图标 + 纯色背景），首帧绘制完成后再淡出。API 31 的 splash 属性在 values-v31 覆盖。
     -->
     <style name="ComposeTheme.Starting" parent="ComposeTheme" />
+    <!-- Reply box opened from the island: translucent, dimmed, keyboard up. -->
+    <style name="QuickReplyTheme" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.35</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
+    </style>
 </resources>

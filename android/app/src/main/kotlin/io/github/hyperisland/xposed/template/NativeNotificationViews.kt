@@ -1,7 +1,10 @@
 package io.github.hyperisland.xposed.templates
 
 import android.app.Notification
+import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.widget.RemoteViews
@@ -29,21 +32,47 @@ object NativeNotificationViews {
             notification.headsUpContentView?.let { return@runCatching it }
             val dark = darkContext(context)
             val builder = Notification.Builder.recoverBuilder(dark, notification)
-            // Inline reply needs the shade's RemoteInput field, which the island doesn't have, so
-            // reply buttons open the conversation instead of doing nothing.
+            // Inline reply needs the shade's RemoteInput field, which the island window can't
+            // focus, so reply buttons open HyperIsland's reply box with the keyboard up.
             notification.actions?.takeIf { actions -> actions.any { !it.remoteInputs.isNullOrEmpty() } }
-                ?.let { actions -> builder.setActions(*actions.map { replyOpensApp(it, notification) }.toTypedArray()) }
+                ?.let { actions ->
+                    builder.setActions(*actions.mapIndexed { i, a -> replyOpensApp(context, a, notification, i) }.toTypedArray())
+                }
             builder.createHeadsUpContentView()
                 ?: builder.createBigContentView()
                 ?: builder.createContentView()
         }.getOrNull()
     }
 
-    private fun replyOpensApp(action: Notification.Action, notification: Notification): Notification.Action {
-        if (action.remoteInputs.isNullOrEmpty()) return action
-        val target = notification.contentIntent ?: return action
-        return Notification.Action.Builder(action.getIcon(), action.title, target).build()
+    /** Reply buttons open HyperIsland's reply box (keyboard up) instead of the shade's field. */
+    private fun replyOpensApp(
+        context: Context,
+        action: Notification.Action,
+        notification: Notification,
+        index: Int,
+    ): Notification.Action {
+        val inputs = action.remoteInputs?.takeIf { list -> list.any { it.allowFreeFormInput } }
+            ?: return action
+        val target = action.actionIntent ?: return action
+        val open = Intent().apply {
+            component = ComponentName("io.github.hyperisland", QUICK_REPLY_ACTIVITY)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            putExtra(EXTRA_REPLY_INTENT, target)
+            putExtra(EXTRA_REMOTE_INPUTS, inputs)
+            putExtra(EXTRA_TITLE, notification.extras?.getCharSequence(Notification.EXTRA_TITLE))
+        }
+        val request = (System.identityHashCode(target) * 31) + index
+        val pending = PendingIntent.getActivity(
+            context, request, open,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return Notification.Action.Builder(action.getIcon(), action.title, pending).build()
     }
+
+    private const val QUICK_REPLY_ACTIVITY = "io.github.hyperisland.reply.QuickReplyActivity"
+    private const val EXTRA_REPLY_INTENT = "io.github.hyperisland.reply.INTENT"
+    private const val EXTRA_REMOTE_INPUTS = "io.github.hyperisland.reply.INPUTS"
+    private const val EXTRA_TITLE = "io.github.hyperisland.reply.TITLE"
 
     private fun darkContext(context: Context): Context {
         val config = Configuration(context.resources.configuration)
