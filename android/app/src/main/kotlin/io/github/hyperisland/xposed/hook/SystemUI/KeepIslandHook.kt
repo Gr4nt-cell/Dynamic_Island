@@ -1050,8 +1050,11 @@ object KeepIslandHook : BaseHook() {
         }
     }
 
+    // Grant's build: never show the idle "keep island" (the small HyperIsland-logo island).
+    private const val KEEP_ISLAND_DISABLED = true
+
     private fun shouldPostKeepNotification(): Boolean =
-        ConfigManager.getBoolean(KEEP_ISLAND_MASTER_KEY, true) &&
+        !KEEP_ISLAND_DISABLED && ConfigManager.getBoolean(KEEP_ISLAND_MASTER_KEY, true) &&
                 (profileBoolean(PREF_KEY, false) ||
                         profileBoolean(PREF_KEY_SHOW_NOTIFICATION, false))
 
