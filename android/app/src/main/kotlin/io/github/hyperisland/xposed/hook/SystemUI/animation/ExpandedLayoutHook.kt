@@ -411,8 +411,10 @@ object ExpandedLayoutHook : BaseHook() {
      * Prefers the pill position seen on screen, then SystemUI's island margin, then the cutout.
      */
     private fun cardTopOnScreen(owner: View, cutout: android.graphics.Rect, density: Float): Float {
-        val limit = cutout.top.toFloat()
-        observedPillTop.takeIf { it in 0..cutout.top }?.let { return it.toFloat() }
+        // The cutout's bounding rect usually starts at the screen edge (top = 0), so bound the
+        // candidates by the camera's bottom, not its top.
+        val limit = cutout.bottom
+        observedPillTop.takeIf { it in 1 until limit }?.let { return it.toFloat() }
         val margin = runCatching {
             (findMethod(owner.javaClass, "getIslandViewMarginTop")?.invoke(owner) as? Number)?.toInt()
         }.getOrNull()
@@ -420,10 +422,12 @@ object ExpandedLayoutHook : BaseHook() {
             val rootLoc = IntArray(2)
             runCatching { owner.rootView.getLocationOnScreen(rootLoc) }
             val top = margin + rootLoc[1]
-            if (top in 1..cutout.top) return top.toFloat()
+            if (top in 1 until limit) return top.toFloat()
         }
-        return (limit - CAMERA_TOP_PAD_DP * density).coerceAtLeast(0f)
+        return FALLBACK_CARD_TOP_DP * density
     }
+
+    private const val FALLBACK_CARD_TOP_DP = 10f
 
     // ── Black gradient over the camera area ──
 
