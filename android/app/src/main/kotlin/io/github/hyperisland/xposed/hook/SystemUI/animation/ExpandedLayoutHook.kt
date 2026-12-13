@@ -441,9 +441,10 @@ object ExpandedLayoutHook : BaseHook() {
     private val shades = WeakHashMap<View, Shade>()
 
     private fun applyShade(slot: View, cutout: android.graphics.Rect, cardTop: Float, density: Float) {
-        // Solid black down to just below the lens, then fade out over about as much again.
-        val solid = (cutout.bottom - cardTop + CAMERA_MARGIN_DP * density).toInt().coerceAtLeast(0)
-        val height = (solid * 1.9f).toInt().coerceAtLeast(1)
+        // Solid black over the lens, then a long eased fade so there is no visible edge. The top
+        // corners follow the card's own rounding so the cover never pokes out as square corners.
+        val solid = (cutout.bottom - cardTop).toInt().coerceAtLeast(0)
+        val height = (solid * 2.2f).toInt().coerceAtLeast(1)
         val existing = shades[slot]
         if (existing != null) {
             if (existing.height != height) {
@@ -454,11 +455,19 @@ object ExpandedLayoutHook : BaseHook() {
             return
         }
         if (shades.size >= 32) return
-        val solidFraction = solid.toFloat() / height
-        val gradient = android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt(), 0x00000000),
-        ).apply { setColors(intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt(), 0x00000000), floatArrayOf(0f, solidFraction, 1f)) }
+        val f = solid.toFloat() / height
+        val rest = 1f - f
+        val stops = floatArrayOf(0f, f, f + rest * .2f, f + rest * .4f, f + rest * .6f, f + rest * .8f, 1f)
+        val colors = intArrayOf(
+            0xFF000000.toInt(), 0xFF000000.toInt(), 0xE0000000.toInt(), 0xA6000000.toInt(),
+            0x5C000000, 0x1F000000, 0x00000000,
+        )
+        val radius = cardCornerRadius(slot, density)
+        val gradient = android.graphics.drawable.GradientDrawable().apply {
+            orientation = android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM
+            setColors(colors, stops)
+            cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
+        }
         val layer = android.graphics.drawable.LayerDrawable(arrayOf(gradient)).apply {
             setLayerGravity(0, android.view.Gravity.TOP or android.view.Gravity.FILL_HORIZONTAL)
             setLayerHeight(0, height)
@@ -466,6 +475,26 @@ object ExpandedLayoutHook : BaseHook() {
         shades[slot] = Shade(slot.foreground, layer, height)
         slot.foreground = layer
     }
+
+    /** The expanded card's corner radius, read from the nearest outline above [slot]. */
+    private fun cardCornerRadius(slot: View, density: Float): Float {
+        val outline = android.graphics.Outline()
+        var view: View? = slot
+        var depth = 0
+        while (view != null && depth++ < 6) {
+            val current: View = view
+            val r = runCatching {
+                outline.setEmpty()
+                current.outlineProvider?.getOutline(current, outline)
+                outline.radius
+            }.getOrDefault(0f)
+            if (r > 0f) return r
+            view = current.parent as? View
+        }
+        return SHADE_FALLBACK_RADIUS_DP * density
+    }
+
+    private const val SHADE_FALLBACK_RADIUS_DP = 30f
 
     private fun removeShade(slot: View) {
         val shade = shades.remove(slot) ?: return
@@ -571,8 +600,12 @@ object ExpandedLayoutHook : BaseHook() {
         // missing to clear the camera, so content isn't pushed down twice and the bottom row of
         // fixed-height cards (media controls) isn't clipped.
         val natural = naturalContentOffset(slot) ?: 0
-        return (cameraClearancePx(owner, density) - natural).coerceAtLeast(0) + userGap
+        // Notification cards sit a little higher so more of the message fits.
+        val lift = if (isMediaCard(owner)) 0 else (NOTIFICATION_LIFT_DP * density + .5f).toInt()
+        return (cameraClearancePx(owner, density) - natural - lift).coerceAtLeast(0) + userGap
     }
+
+    private const val NOTIFICATION_LIFT_DP = 6f
 
     private val naturalOffsets = WeakHashMap<View, Int>()
 
