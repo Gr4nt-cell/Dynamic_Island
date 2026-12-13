@@ -1,48 +1,110 @@
-# Island
+<div align="center">
 
-A minimal dynamic island for Android, rebuilt from scratch using the island sizes, spring
-animations and events from Dynamic Island 2.6.0. No control center, status bar or notification
-center. Nothing forces a refresh rate.
+<img src="https://github.com/user-attachments/assets/dc034ec0-90cf-4371-9ab0-132ca2527b32" width="120" height="120" style="border-radius: 24px;" alt="HyperIsland Icon"/>
 
-**Events (all of the original's cards):** music, calls, notifications, timer, stopwatch, voice and
-screen recording, Maps navigation, ride/delivery, downloads, Quick Share (AirDrop card), Siri/Gemini,
-VPN, hotspot, wireless debugging, Wi-Fi, Bluetooth, headphones (with battery), charging, low battery
-(with Low Power Mode), ring/silent, Do Not Disturb, flashlight, lock and the Face ID scan.
-Two ongoing activities show as island + bubble. Every activity has its own iOS colour, glow and border.
+# HyperIsland
 
-Your Liquid Clock / recorder apps can keep using the `com.liquidisland.api.UPDATE_*` broadcasts.
+**为澎湃 OS3/4 打造的超级岛通知增强模块**
 
-**Root (optional)**
-- Block system notification popups while the island runs (restored when turned off).
-- Outgoing calls: the timer starts when the other person answers, read from the precise call state.
-  Without root it starts when the dialer's call timer appears on screen.
+[![GitHub Release](https://img.shields.io/github/v/release/1812z/HyperIsland?style=flat-square&logo=github&color=black)](https://github.com/1812z/HyperIsland/releases)
+![Downloads](https://img.shields.io/github/downloads/1812z/HyperIsland/total?style=flat-square)
+[![License](https://img.shields.io/github/license/1812z/HyperIsland?style=flat-square&color=orange)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Android-green?style=flat-square&logo=android)](https://android.com)
+[![LSPosed](https://img.shields.io/badge/Framework-LSPosed-blueviolet?style=flat-square)](https://github.com/LSPosed/LSPosed)
+[![HyperOS](https://img.shields.io/badge/ROM-澎湃OS3%2F4-orange?style=flat-square)](https://hyperos.mi.com)
+[![Build](https://img.shields.io/badge/Build-Compose-7F52FF?style=flat-square&logo=kotlin)](https://developer.android.com/compose)
 
-**Setup:** enable the accessibility service and notification access, grant phone permissions
-from the app. On Android 13+ allow restricted settings in App info first.
 
-**Screenshots:** `./gradlew testDebugUnitTest` renders every card and the settings to `app/build/shots/`.
+**[English](README_EN.md)** | **简体中文** | **[日本語](README_JA.md)** | **[Türkçe](README_TR.md)**
 
-**HyperOS Super Island (root + LSPosed, optional)**
-Island is also an LSPosed module. Enable it in LSPosed with **System UI** and **Island** in its
-scope, restart System UI, then turn on *Root → Replace Super Island*. Super Island keeps running
-but its window becomes invisible and lets touches through, and its activities (anything apps send
-as `miui.focus.param` focus notifications: taxi, delivery, pickup codes…) appear in Island instead.
-It comes back automatically whenever Island isn't running. Built against System UI 17.03.260226.r
-and plugin 18.3.2.57.0; the hooks match the island window by its title and class, so other builds
-should work, and if they don't, Super Island simply stays visible.
+</div>
 
-**Build:** `./gradlew assembleRelease`. GitHub Actions builds every push to `main` (APK under the
-run's artifacts) and publishes a release when you push a `v*` tag.
+---
 
-**Signing:** no key is stored in this repo. CI signs with the repository secrets
-`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
-Locally, put a git-ignored `keystore.properties` next to `settings.gradle.kts`:
+## ✨ 功能介绍
 
+<table>
+<tr>
+<td width="50%">
+
+### 📥 下载管理器拓展
+拦截 HyperOS 下载管理器的通知，以超级岛样式展示文件名与下载进度，支持**暂停、继续、取消**操作。
+
+</td>
+<td width="50%">
+
+### 🏝️ 超级岛 + 焦点通知适配
+拦截任意 App 发出的标准安卓通知，处理后以超级岛 + 焦点通知样式展示，按钮来自原通知。
+
+</td>
+</tr>
+<tr>
+<td width="50%">
+
+### 🧊 玻璃材质
+支持高斯模糊、高光玻璃、柔光玻璃、液态玻璃4种材质，并支持自定义参数。
+
+</td>
+<td width="50%">
+
+### 🏝️ 常驻岛支持
+显示一个类似苹果灵动岛的常驻岛，并支持自动隐藏避让。
+
+</td>
+</tr>
+<tr>
+<td width="50%">
+
+### 🤖 AI总结
+支持 OpenAI 协议的大模型，智能精简通知内容并提炼关键信息。
+
+</td>
+<td width="50%">
+
+### 🍞 Toast拦截
+拦截烦人的 Toast 通知并转为超级岛显示，减少打扰、统一体验。
+
+</td>
+</tr>
+</table>
+
+---
+
+## 📖 使用文档
+
+> 📌 完整的使用说明、模板介绍及配置指南请查看文档站：**[hyperisland.1812z.top](https://hyperisland.1812z.top)**
+
+---
+
+## 🔨 构建
+
+确保已安装 JDK 21 和 Android SDK，然后运行：
+
+```bash
+./android/gradlew -p android :app:assembleRelease
 ```
-storeFile=/path/to/your.jks
-storePassword=…
-keyAlias=…
-keyPassword=…
-```
+---
 
-Without either, release builds use the debug key.
+## Star History
+
+<a href="https://star-history.dera.page/#1812z/HyperIsland&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://star-history.dera.page/svg?repos=1812z/HyperIsland&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://star-history.dera.page/svg?repos=1812z/HyperIsland&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://star-history.dera.page/svg?repos=1812z/HyperIsland&type=date&legend=top-left" />
+ </picture>
+</a>
+
+---
+
+## 📄 许可证
+
+本项目基于 [GNU GPL v3.0](LICENSE) 开源。三岛代码来源、变更与原许可证见[第三方声明](THIRD_PARTY_NOTICES.md)。
+
+<div align="center">
+
+Made with ❤️ for HyperOS users
+
+[![Star History](https://img.shields.io/github/stars/1812z/HyperIsland?style=social)](https://github.com/1812z/HyperIsland)
+
+</div>
