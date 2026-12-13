@@ -53,12 +53,15 @@ object ExpandedLayoutHook : BaseHook() {
     @Volatile private var contentTopGapDp = 0
     @Volatile private var topGapDp = -1
     @Volatile private var cameraWrap = false
+    @Volatile private var cameraShade = true
 
     override fun getTag() = "HyperIsland[ExpandedLayout]"
 
     override fun onConfigChanged() {
         cameraWrap = ConfigManager.getBoolean(ExpandedCollapsePreferences.CAMERA_WRAP,
             ExpandedCollapsePreferences.DEFAULT_CAMERA_WRAP)
+        cameraShade = ConfigManager.getBoolean(ExpandedCollapsePreferences.CAMERA_SHADE,
+            ExpandedCollapsePreferences.DEFAULT_CAMERA_SHADE)
         val rawTopGap = ConfigManager.getInt(ExpandedCollapsePreferences.TOP_GAP,
             ExpandedCollapsePreferences.DEFAULT_TOP_GAP.toInt())
         // Camera wrap anchors the card at the island's own top edge unless the user chose a gap.
@@ -68,6 +71,9 @@ object ExpandedLayoutHook : BaseHook() {
         enabled = cameraWrap || topGapDp >= 0 || contentTopGapDp > 0
         mainHandler.post {
             runCatching {
+            if (!cameraWrap || !cameraShade) {
+                shades.keys.toList().forEach(::removeShade)
+            }
             if (!cameraWrap) {
                 wrapShift.keys.toList().forEach { root -> wrapShift.remove(root)?.let { root.translationY = it } }
                 hiddenSiblings.keys.toList().forEach { v -> hiddenSiblings.remove(v)?.let { v.alpha = it } }
@@ -348,6 +354,7 @@ object ExpandedLayoutHook : BaseHook() {
                 log(m) { "camera-wrap shift ${owner.javaClass.simpleName} slotTop=${loc[1]} target=$desiredTop" }
             }
         }
+        if (cameraShade) applyShade(slot, cutout, desiredTop, density) else removeShade(slot)
         // With two islands the other pill can live in the same content view (small_island_view)
         // above the card; the shift would push it under the status bar, so fade it too.
         val small = runCatching {
@@ -418,12 +425,50 @@ object ExpandedLayoutHook : BaseHook() {
         return (limit - CAMERA_TOP_PAD_DP * density).coerceAtLeast(0f)
     }
 
+    // ── Black gradient over the camera area ──
+
+    private class Shade(val original: android.graphics.drawable.Drawable?, val drawable: android.graphics.drawable.LayerDrawable, var height: Int)
+    private val shades = WeakHashMap<View, Shade>()
+
+    private fun applyShade(slot: View, cutout: android.graphics.Rect, cardTop: Float, density: Float) {
+        // Solid black down to just below the lens, then fade out over about as much again.
+        val solid = (cutout.bottom - cardTop + CAMERA_MARGIN_DP * density).toInt().coerceAtLeast(0)
+        val height = (solid * 1.9f).toInt().coerceAtLeast(1)
+        val existing = shades[slot]
+        if (existing != null) {
+            if (existing.height != height) {
+                existing.drawable.setLayerHeight(0, height)
+                existing.height = height
+            }
+            if (slot.foreground !== existing.drawable) slot.foreground = existing.drawable
+            return
+        }
+        if (shades.size >= 32) return
+        val solidFraction = solid.toFloat() / height
+        val gradient = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt(), 0x00000000),
+        ).apply { setColors(intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt(), 0x00000000), floatArrayOf(0f, solidFraction, 1f)) }
+        val layer = android.graphics.drawable.LayerDrawable(arrayOf(gradient)).apply {
+            setLayerGravity(0, android.view.Gravity.TOP or android.view.Gravity.FILL_HORIZONTAL)
+            setLayerHeight(0, height)
+        }
+        shades[slot] = Shade(slot.foreground, layer, height)
+        slot.foreground = layer
+    }
+
+    private fun removeShade(slot: View) {
+        val shade = shades.remove(slot) ?: return
+        if (slot.foreground === shade.drawable) slot.foreground = shade.original
+    }
+
     private fun restoreView(view: View) {
         val original = hiddenSiblings.remove(view) ?: return
         if (view.alpha == 0f) view.alpha = original
     }
 
     private fun unwrapCamera(owner: View) {
+        if (shades.isNotEmpty()) contentSlot(owner)?.let(::removeShade)
         if (wrapShift.isEmpty() && hiddenSiblings.isEmpty()) return
         runCatching {
             (findMethod(owner.javaClass, "getSmallIslandView")?.invoke(owner) as? View)?.let(::restoreView)

@@ -1490,4 +1490,6 @@
     <string name="all_apps_auto_enable">Turn on all apps automatically</string>
     <string name="expand_camera_wrap">Wrap around the camera</string>
     <string name="expand_camera_wrap_summary">Expanded island and all cards, media included, start at the island\'s top edge so the front camera sits inside them, like iOS</string>
+    <string name="expand_camera_shade">Black fade over the camera</string>
+    <string name="expand_camera_shade_summary">Darkens the top of the expanded card so the camera blends in</string>
 </resources>

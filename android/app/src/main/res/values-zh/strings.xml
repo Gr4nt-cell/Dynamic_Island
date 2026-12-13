@@ -1496,4 +1496,6 @@
     <string name="all_apps_auto_enable">自动启用所有应用</string>
     <string name="expand_camera_wrap">环绕前置摄像头</string>
     <string name="expand_camera_wrap_summary">展开的岛和所有卡片（包括媒体卡片）从岛顶部开始，像 iOS 一样把前置摄像头包在里面</string>
+    <string name="expand_camera_shade">摄像头黑色渐变</string>
+    <string name="expand_camera_shade_summary">展开卡片顶部加黑色渐变，让摄像头融入其中</string>
 </resources>

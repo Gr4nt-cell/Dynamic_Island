@@ -28,6 +28,9 @@ object ExpandedCollapsePreferences {
      */
     const val CAMERA_WRAP = "pref_expand_camera_wrap"
     const val DEFAULT_CAMERA_WRAP = true
+    /** Black gradient across the top of the wrapped card so the camera blends in. */
+    const val CAMERA_SHADE = "pref_expand_camera_shade"
+    const val DEFAULT_CAMERA_SHADE = true
     const val ENABLED = "pref_expand_collapse_animation_enabled"
     const val TRANSPARENCY_START = "pref_expand_collapse_transparency_start"
     const val TRANSPARENCY_END = "pref_expand_collapse_transparency_end"

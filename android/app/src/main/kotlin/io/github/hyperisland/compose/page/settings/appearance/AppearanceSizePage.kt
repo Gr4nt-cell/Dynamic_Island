@@ -16,6 +16,7 @@ import io.github.hyperisland.data.ExpandedCollapsePreferences as Keys
 @Composable
 internal fun AppearanceSizePage(prefs: FlutterPrefsRepository, onBack: () -> Unit) {
     val cameraWrap = rememberBooleanPreference(prefs, Keys.CAMERA_WRAP, Keys.DEFAULT_CAMERA_WRAP)
+    val cameraShade = rememberBooleanPreference(prefs, Keys.CAMERA_SHADE, Keys.DEFAULT_CAMERA_SHADE)
     AppearanceDetailPage(title = stringResource(R.string.appearance_size), onBack = onBack) {
         item {
             SectionTitle(stringResource(R.string.island_position_size))
@@ -47,6 +48,16 @@ internal fun AppearanceSizePage(prefs: FlutterPrefsRepository, onBack: () -> Uni
                 ) { enabled ->
                     cameraWrap.value = enabled
                     prefs.putBoolean(Keys.CAMERA_WRAP, enabled)
+                }
+                PreferenceSwitch(
+                    title = stringResource(R.string.expand_camera_shade),
+                    summary = stringResource(R.string.expand_camera_shade_summary),
+                    icon = null,
+                    checked = cameraShade.value,
+                    enabled = cameraWrap.value,
+                ) { enabled ->
+                    cameraShade.value = enabled
+                    prefs.putBoolean(Keys.CAMERA_SHADE, enabled)
                 }
                 LongPreferenceSlider(prefs, Keys.TOP_GAP, R.string.expand_layout_top_gap,
                     -1, 30, Keys.DEFAULT_TOP_GAP, followSystemAtDefault = true)
