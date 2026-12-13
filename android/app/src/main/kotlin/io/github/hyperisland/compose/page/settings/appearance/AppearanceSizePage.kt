@@ -11,12 +11,16 @@ import io.github.hyperisland.compose.component.PreferenceSwitch
 import io.github.hyperisland.compose.component.SectionTitle
 import io.github.hyperisland.compose.data.rememberBooleanPreference
 import io.github.hyperisland.data.IslandCornerPreferences
+import io.github.hyperisland.data.NativeNotificationPreferences
 import io.github.hyperisland.data.ExpandedCollapsePreferences as Keys
 
 @Composable
 internal fun AppearanceSizePage(prefs: FlutterPrefsRepository, onBack: () -> Unit) {
     val cameraWrap = rememberBooleanPreference(prefs, Keys.CAMERA_WRAP, Keys.DEFAULT_CAMERA_WRAP)
     val cameraShade = rememberBooleanPreference(prefs, Keys.CAMERA_SHADE, Keys.DEFAULT_CAMERA_SHADE)
+    val nativeNotifications = rememberBooleanPreference(
+        prefs, NativeNotificationPreferences.ENABLED, NativeNotificationPreferences.DEFAULT_ENABLED,
+    )
     AppearanceDetailPage(title = stringResource(R.string.appearance_size), onBack = onBack) {
         item {
             SectionTitle(stringResource(R.string.island_position_size))
@@ -58,6 +62,15 @@ internal fun AppearanceSizePage(prefs: FlutterPrefsRepository, onBack: () -> Uni
                 ) { enabled ->
                     cameraShade.value = enabled
                     prefs.putBoolean(Keys.CAMERA_SHADE, enabled)
+                }
+                PreferenceSwitch(
+                    title = stringResource(R.string.native_notification_island),
+                    summary = stringResource(R.string.native_notification_island_summary),
+                    icon = null,
+                    checked = nativeNotifications.value,
+                ) { enabled ->
+                    nativeNotifications.value = enabled
+                    prefs.putBoolean(NativeNotificationPreferences.ENABLED, enabled)
                 }
                 LongPreferenceSlider(prefs, Keys.TOP_GAP, R.string.expand_layout_top_gap,
                     -1, 30, Keys.DEFAULT_TOP_GAP, followSystemAtDefault = true)

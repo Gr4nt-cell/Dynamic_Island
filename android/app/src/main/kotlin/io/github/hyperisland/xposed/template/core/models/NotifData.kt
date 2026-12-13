@@ -77,4 +77,6 @@ data class NotifData(
     val notificationCount: Int = 1,
     /** 原始通知唯一 key，用于数量不变时仍能更新焦点内容。 */
     val notificationKey: String? = null,
+    /** The app's own notification, for drawing it natively inside the expanded island. */
+    val sourceNotification: Notification? = null,
 )

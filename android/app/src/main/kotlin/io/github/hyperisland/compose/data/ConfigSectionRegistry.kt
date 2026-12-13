@@ -129,6 +129,7 @@ internal val ConfigSectionGroups: List<ConfigSection> = listOf(
                     "pref_expand_content_top_gap",
                     "pref_expand_camera_wrap",
                     "pref_expand_camera_shade",
+                    "pref_native_notification_island",
                     "pref_island_corner_radius",
                     "pref_expand_corner_radius",
                 ),

@@ -1492,4 +1492,6 @@
     <string name="expand_camera_wrap_summary">Expanded island and all cards, media included, start at the island\'s top edge so the front camera sits inside them, like iOS</string>
     <string name="expand_camera_shade">Black fade over the camera</string>
     <string name="expand_camera_shade_summary">Darkens the top of the expanded card so the camera blends in</string>
+    <string name="native_notification_island">HyperOS notifications in the island</string>
+    <string name="native_notification_island_summary">The expanded island shows each app\'s own notification, as HyperOS draws it, instead of the generic card</string>
 </resources>

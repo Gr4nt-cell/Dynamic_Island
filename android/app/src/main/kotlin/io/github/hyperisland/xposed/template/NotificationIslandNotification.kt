@@ -49,6 +49,12 @@ object NotificationIslandNotification : IslandTemplate {
         try {
             val ctx = process(context, data)
             resolveRenderer(data.renderer).render(context, extras, ctx)
+            // Expanded island shows the app's own HyperOS notification, not the generic card.
+            if (NativeNotificationViews.enabled()) {
+                NativeNotificationViews.build(context, data.sourceNotification)?.let { views ->
+                    NativeNotificationViews.convertToCustom(extras, views)
+                }
+            }
             //ConfigManager.module()?.log("$TAG: injected — ${data.title} | left=${vm.leftTitle} | right=${vm.rightTitle} | buttons=${data.actions.size} | isOngoing=${data.isOngoing}")
         } catch (e: Exception) {
             logError("$TAG: injection error: ${e.message}")
@@ -74,6 +80,11 @@ object NotificationIslandNotification : IslandTemplate {
             )
             val renderedExtras = Bundle()
             resolveRenderer(data.renderer).render(context, renderedExtras, process(context, data))
+            if (NativeNotificationViews.enabled()) {
+                NativeNotificationViews.build(context, data.sourceNotification)?.let { views ->
+                    NativeNotificationViews.convertToCustom(renderedExtras, views)
+                }
+            }
 
             IslandDispatcher.post(
                 context,

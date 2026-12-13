@@ -56,6 +56,9 @@ object GenericProgressHook : BaseHook() {
     private const val EXTRA_OWNER = "hyperisland.owner"
     private const val OWNER_MARKER = "io.github.hyperisland"
     private const val EFFECT_SRC = "outer_glow"
+    private val NATIVE_FOCUS_KEYS = listOf(
+        "miui.focus.param.custom", "miui.focus.rv", "miui.focus.rvNight", "miui.focus.rv.island.expand",
+    )
 
     override fun getTag() = TAG
 
@@ -376,11 +379,16 @@ object GenericProgressHook : BaseHook() {
                 log(module) { "restoreLockscreen raw=$restoreLockscreenRaw, resolved=$restoreLockscreen, default=$defaultRestoreLockscreen" }
                 log(module) { "skipping due to lockscreen restore" }
                 extras.remove("miui.focus.param")
+                if (extras.getString(EXTRA_OWNER) == OWNER_MARKER) {
+                    NATIVE_FOCUS_KEYS.forEach(extras::remove)
+                }
                 extras.remove("hyperisland_processed")
                 return
             }
 
-            if (extras.containsKey("miui.focus.param") && !forceRefresh) return
+            val ownCustomFocus = extras.containsKey("miui.focus.param.custom") &&
+                extras.getString(EXTRA_OWNER) == OWNER_MARKER
+            if ((extras.containsKey("miui.focus.param") || ownCustomFocus) && !forceRefresh) return
 
             extras.putString("hyperisland_source_pkg", sourcePkg)
             extras.putString("hyperisland_channel_id", sourceChannelId)
@@ -691,6 +699,7 @@ object GenericProgressHook : BaseHook() {
                     islandEnabled = islandEnabled,
                     notificationCount = notificationCount,
                     notificationKey = sbn.key,
+                    sourceNotification = notif,
                 ),
             )
 
