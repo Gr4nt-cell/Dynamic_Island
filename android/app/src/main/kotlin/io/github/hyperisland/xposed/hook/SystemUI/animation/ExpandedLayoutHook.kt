@@ -443,8 +443,8 @@ object ExpandedLayoutHook : BaseHook() {
     private fun applyShade(slot: View, cutout: android.graphics.Rect, cardTop: Float, density: Float) {
         // Solid black over the lens, then a long eased fade so there is no visible edge. The top
         // corners follow the card's own rounding so the cover never pokes out as square corners.
-        val solid = (cutout.bottom - cardTop).toInt().coerceAtLeast(0)
-        val height = (solid * 2.2f).toInt().coerceAtLeast(1)
+        val solid = (cutout.bottom - cardTop - SHADE_SOLID_INSET_DP * density).toInt().coerceAtLeast(0)
+        val height = (solid + SHADE_FADE_DP * density).toInt().coerceAtLeast(1)
         val existing = shades[slot]
         if (existing != null) {
             if (existing.height != height) {
@@ -459,8 +459,8 @@ object ExpandedLayoutHook : BaseHook() {
         val rest = 1f - f
         val stops = floatArrayOf(0f, f, f + rest * .2f, f + rest * .4f, f + rest * .6f, f + rest * .8f, 1f)
         val colors = intArrayOf(
-            0xFF000000.toInt(), 0xFF000000.toInt(), 0xE0000000.toInt(), 0xA6000000.toInt(),
-            0x5C000000, 0x1F000000, 0x00000000,
+            0xFF000000.toInt(), 0xFF000000.toInt(), 0x8C000000.toInt(), 0x40000000,
+            0x1A000000, 0x08000000, 0x00000000,
         )
         val radius = cardCornerRadius(slot, density)
         val gradient = android.graphics.drawable.GradientDrawable().apply {
@@ -495,6 +495,8 @@ object ExpandedLayoutHook : BaseHook() {
     }
 
     private const val SHADE_FALLBACK_RADIUS_DP = 30f
+    private const val SHADE_SOLID_INSET_DP = 4f
+    private const val SHADE_FADE_DP = 16f
 
     private fun removeShade(slot: View) {
         val shade = shades.remove(slot) ?: return
