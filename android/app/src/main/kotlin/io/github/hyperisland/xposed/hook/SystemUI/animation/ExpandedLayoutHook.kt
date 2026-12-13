@@ -172,6 +172,7 @@ object ExpandedLayoutHook : BaseHook() {
                     module.profiledHook("ExpandedLayoutHook", method).intercept { chain ->
                         val result = chain.proceed()
                         runCatching { (chain.thisObject as? View)?.let { owner ->
+                            contentSlot(owner)?.let { naturalOffsets.remove(it) }
                             watch(owner)
                             applyContentGap(owner)
                         } }
@@ -310,12 +311,16 @@ object ExpandedLayoutHook : BaseHook() {
         val leaving = stateName(owner, "getLastState") == "Expanded" && animating
         if (topGapDp >= 0 && (expanding || leaving)) lift(owner) else restoreOwner(owner)
         if (cameraWrap && !expanding && !animating) recordPillTop(owner, state)
-        if (cameraWrap && (expanding || leaving)) {
+        if (cameraWrap && expanding) {
             // Fade the other pills only while the real card is open and settled; the fake layer
             // carries every transition and must stay visible.
-            wrapCamera(owner, hideOthers = expanding && !animating &&
+            wrapCamera(owner, hideOthers = !animating &&
                 owner.javaClass.simpleName == "DynamicIslandContentView")
-        } else unwrapCamera(owner)
+        } else {
+            // Collapsing: glide the shift back while SystemUI shrinks the card to the pill,
+            // instead of keeping it and sending the card past the top of the screen.
+            unwrapCamera(owner, animate = leaving)
+        }
     }
 
     // ── Camera wrap: measured on screen, independent of how SystemUI computed the Y ──
@@ -345,6 +350,7 @@ object ExpandedLayoutHook : BaseHook() {
         slot.getLocationOnScreen(loc)
         val delta = loc[1] - desiredTop
         if (kotlin.math.abs(delta) >= 1f) {
+            root.animate().cancel()
             if (!wrapShift.containsKey(root)) {
                 if (wrapShift.size >= 32) return
                 wrapShift[root] = root.translationY
@@ -471,14 +477,22 @@ object ExpandedLayoutHook : BaseHook() {
         if (view.alpha == 0f) view.alpha = original
     }
 
-    private fun unwrapCamera(owner: View) {
+    private fun unwrapCamera(owner: View, animate: Boolean = false) {
         if (shades.isNotEmpty()) contentSlot(owner)?.let(::removeShade)
         if (wrapShift.isEmpty() && hiddenSiblings.isEmpty()) return
         runCatching {
             (findMethod(owner.javaClass, "getSmallIslandView")?.invoke(owner) as? View)?.let(::restoreView)
         }
         val root = layerRoots(owner).firstOrNull() ?: return
-        wrapShift.remove(root)?.let { root.translationY = it }
+        wrapShift.remove(root)?.let { original ->
+            if (animate) {
+                root.animate().translationY(original).setDuration(COLLAPSE_SETTLE_MS)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+            } else {
+                root.animate().cancel()
+                root.translationY = original
+            }
+        }
         (root.parent as? ViewGroup)?.let(::restoreSiblings)
     }
 
@@ -500,6 +514,7 @@ object ExpandedLayoutHook : BaseHook() {
     }
 
     private const val CAMERA_TOP_PAD_DP = 7f
+    private const val COLLAPSE_SETTLE_MS = 320L
 
     private fun contentSlot(owner: View): View? = runCatching {
         val getter = if (owner.javaClass.simpleName == "DynamicIslandContentFakeView") {
@@ -548,7 +563,40 @@ object ExpandedLayoutHook : BaseHook() {
         val density = slot.resources.displayMetrics.density
         val userGap = (contentTopGapDp * density + .5f).toInt()
         if (!cameraWrap) return userGap
-        return cameraClearancePx(owner, density) + userGap
+        // Cards already have their own top inset (the media card a large one); only add what's
+        // missing to clear the camera, so content isn't pushed down twice and the bottom row of
+        // fixed-height cards (media controls) isn't clipped.
+        val natural = naturalContentOffset(slot) ?: 0
+        return (cameraClearancePx(owner, density) - natural).coerceAtLeast(0) + userGap
+    }
+
+    private val naturalOffsets = WeakHashMap<View, Int>()
+
+    /** Top of the first visible content inside [slot], without the padding this hook added. */
+    private fun naturalContentOffset(slot: View): Int? {
+        naturalOffsets[slot]?.let { return it }
+        if (!slot.isShown || slot.height <= 0 || slot !is ViewGroup) return null
+        val slotLoc = IntArray(2).also { slot.getLocationOnScreen(it) }
+        var best = Int.MAX_VALUE
+        var visited = 0
+        val loc = IntArray(2)
+        fun visit(v: View, depth: Int) {
+            if (visited++ > 200 || v.visibility != View.VISIBLE || v.alpha <= 0.01f) return
+            if (v is ViewGroup && v.childCount > 0 && depth < 10) {
+                for (i in 0 until v.childCount) visit(v.getChildAt(i), depth + 1)
+                return
+            }
+            if (v.width <= 0 || v.height <= 0) return
+            v.getLocationOnScreen(loc)
+            best = minOf(best, loc[1] - slotLoc[1])
+        }
+        for (i in 0 until slot.childCount) visit(slot.getChildAt(i), 1)
+        if (best == Int.MAX_VALUE) return null
+        val applied = slot.paddingTop - (originalPadding[slot]?.top ?: slot.paddingTop)
+        val natural = (best - applied).coerceAtLeast(0)
+        if (naturalOffsets.size >= 64) naturalOffsets.clear()
+        naturalOffsets[slot] = natural
+        return natural
     }
 
     /**
@@ -573,6 +621,7 @@ object ExpandedLayoutHook : BaseHook() {
     private const val MAX_CAMERA_CLEARANCE_DP = 64f
 
     private fun restorePadding(slot: View) {
+        naturalOffsets.remove(slot)
         fixedHeights.remove(slot)?.let { saved ->
             slot.layoutParams?.let { params ->
                 if (params.height == saved.applied) {
