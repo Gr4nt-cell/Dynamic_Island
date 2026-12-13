@@ -38,9 +38,10 @@ object NativeNotificationViews {
                 ?.let { actions ->
                     builder.setActions(*actions.mapIndexed { i, a -> replyOpensApp(context, a, notification, i) }.toTypedArray())
                 }
-            builder.createHeadsUpContentView()
+            (builder.createHeadsUpContentView()
                 ?: builder.createBigContentView()
-                ?: builder.createContentView()
+                ?: builder.createContentView())
+                ?.also(::whiteText)
         }.getOrNull()
     }
 
@@ -68,6 +69,17 @@ object NativeNotificationViews {
         )
         return Notification.Action.Builder(action.getIcon(), action.title, pending).build()
     }
+
+    /** The island is black, so the template's text is drawn white. */
+    private fun whiteText(views: RemoteViews) {
+        val res = android.content.res.Resources.getSystem()
+        for (name in WHITE_TEXT_IDS) {
+            val id = res.getIdentifier(name, "id", "android")
+            if (id != 0) runCatching { views.setTextColor(id, android.graphics.Color.WHITE) }
+        }
+    }
+
+    private val WHITE_TEXT_IDS = listOf("title", "text", "big_text", "text_line_1", "app_name_text", "header_text")
 
     private const val QUICK_REPLY_ACTIVITY = "io.github.hyperisland.reply.QuickReplyActivity"
     private const val EXTRA_REPLY_INTENT = "io.github.hyperisland.reply.INTENT"

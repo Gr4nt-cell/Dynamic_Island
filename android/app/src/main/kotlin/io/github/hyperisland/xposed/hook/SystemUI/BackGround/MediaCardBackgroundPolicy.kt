@@ -42,6 +42,14 @@ internal object MediaCardBackgroundPolicy {
         return isMedia(call(real, "getCurrentIslandData"))
     }
 
+    /** True when [owner]'s expanded card shows a media session, whatever background is used. */
+    fun isMediaCard(owner: Any): Boolean {
+        synchronized(boundCards) { boundCards[owner] }?.let { return it }
+        val real = call(owner, "getRealView") ?: owner
+        synchronized(boundCards) { boundCards[real] }?.let { return it }
+        return isMedia(call(real, "getCurrentIslandData"))
+    }
+
     fun contentOwner(target: View): View? {
         var view: View? = target
         while (view != null) {

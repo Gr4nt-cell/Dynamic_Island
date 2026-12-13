@@ -131,6 +131,8 @@ object FocusNotificationTextColorHook : BaseHook() {
                     val view = chain.args.getOrNull(0) as? View
                     if (view != null && TextColorPolicy.isConfigured(currentMode())) {
                         scheduleViewWalk(view)
+                    } else if (view != null && nativeWhiteText()) {
+                        scheduleWhiteWalk(view)
                     }
                     result
                 }
@@ -189,6 +191,40 @@ object FocusNotificationTextColorHook : BaseHook() {
             val reference = WeakReference(root)
             mainHandler.post { reference.get()?.let(pendingWalks::schedule) }
         }
+    }
+
+    // The island is black: notification text shown inside it (native HyperOS notifications and
+    // other custom island views) is drawn white. Coloured accents (timers, links) keep their colour.
+    private val pendingWhiteWalks = NotificationColorPreDraw { root -> runCatching { whiteTree(root, 0) } }
+
+    private fun nativeWhiteText(): Boolean = runCatching {
+        io.github.hyperisland.xposed.templates.NativeNotificationViews.enabled()
+    }.getOrDefault(false)
+
+    private fun scheduleWhiteWalk(root: View) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            pendingWhiteWalks.schedule(root)
+        } else {
+            val reference = WeakReference(root)
+            mainHandler.post { reference.get()?.let(pendingWhiteWalks::schedule) }
+        }
+    }
+
+    private fun whiteTree(view: View, depth: Int) {
+        if (view is TextView) {
+            val current = view.currentTextColor
+            if (isNeutral(current) && current != Color.WHITE) view.setTextColor(Color.WHITE)
+            val hint = view.currentHintTextColor
+            if (isNeutral(hint)) view.setHintTextColor(0xB3FFFFFF.toInt())
+        }
+        if (view is ViewGroup && depth < 24) {
+            for (index in 0 until view.childCount) whiteTree(view.getChildAt(index), depth + 1)
+        }
+    }
+
+    private fun isNeutral(color: Int): Boolean {
+        val r = Color.red(color); val g = Color.green(color); val b = Color.blue(color)
+        return maxOf(r, g, b) - minOf(r, g, b) <= 40
     }
 
     private fun applyTree(view: View, mode: String, sbBlack: Boolean) {

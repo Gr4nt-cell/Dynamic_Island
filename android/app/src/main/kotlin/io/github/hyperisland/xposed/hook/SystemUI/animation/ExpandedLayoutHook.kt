@@ -530,7 +530,7 @@ object ExpandedLayoutHook : BaseHook() {
         if (extra <= 0) {
             restorePadding(slot)
             if (supportedOverride == true || supported(owner)) {
-                liftFixedHeightContent(slot, (slot.layoutParams?.height ?: 0) > 0)
+                liftFixedHeightContent(slot, (slot.layoutParams?.height ?: 0) > 0 || isMediaCard(owner))
             }
             return
         }
@@ -559,7 +559,7 @@ object ExpandedLayoutHook : BaseHook() {
         if (slot.paddingTop != top) {
             slot.setPadding(saved.left, top, saved.right, saved.bottom)
         }
-        liftFixedHeightContent(slot, params != null && params.height > 0)
+        liftFixedHeightContent(slot, (params != null && params.height > 0) || isMediaCard(owner))
     }
 
     /** Extra top padding for the expanded content: cutout clearance (camera wrap) + user gap. */
@@ -645,7 +645,11 @@ object ExpandedLayoutHook : BaseHook() {
         if (child.translationY != target) child.translationY = target
     }
 
-    private const val MEDIA_CONTROLS_LIFT_DP = 10f
+    private const val MEDIA_CONTROLS_LIFT_DP = 18f
+
+    private fun isMediaCard(owner: View): Boolean = runCatching {
+        io.github.hyperisland.xposed.hook.SystemUI.BackGround.MediaCardBackgroundPolicy.isMediaCard(owner)
+    }.getOrDefault(false)
 
     private fun restorePadding(slot: View) {
         (slot as? ViewGroup)?.takeIf { it.childCount > 0 }?.getChildAt(0)?.let { child ->
