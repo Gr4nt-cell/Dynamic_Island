@@ -303,6 +303,7 @@ object ExpandedLayoutHook : BaseHook() {
         }.getOrDefault(false)
         val leaving = stateName(owner, "getLastState") == "Expanded" && animating
         if (topGapDp >= 0 && (expanding || leaving)) lift(owner) else restoreOwner(owner)
+        if (cameraWrap && !expanding && !animating) recordPillTop(owner, state)
         if (cameraWrap && (expanding || leaving)) {
             // Fade the other pills only while the real card is open and settled; the fake layer
             // carries every transition and must stay visible.
@@ -331,7 +332,7 @@ object ExpandedLayoutHook : BaseHook() {
         if (!slot.isShown || slot.height <= 0) return
         val cutout = cutoutTopRect(owner) ?: return
         val density = owner.resources.displayMetrics.density
-        val desiredTop = (cutout.top - CAMERA_TOP_PAD_DP * density).coerceAtLeast(0f)
+        val desiredTop = cardTopOnScreen(owner, cutout, density)
         val roots = layerRoots(owner)
         val root = roots.firstOrNull() ?: return
         val loc = IntArray(2)
@@ -377,6 +378,44 @@ object ExpandedLayoutHook : BaseHook() {
             }
             if (sibling.alpha != 0f) sibling.alpha = 0f
         }
+    }
+
+    /** Last on-screen top of a collapsed (small/big) pill: the card's top edge matches it. */
+    @Volatile private var observedPillTop = -1
+
+    private fun recordPillTop(owner: View, state: String?) {
+        if (state == null || state.contains("Expand") || owner.javaClass.simpleName.contains("Fake")) return
+        val density = owner.resources.displayMetrics.density
+        for (getter in arrayOf("getSmallIslandView", "getBigIslandView")) {
+            val pill = runCatching { findMethod(owner.javaClass, getter)?.invoke(owner) as? View }
+                .getOrNull() ?: continue
+            if (!pill.isShown || pill.height <= 0 || pill.alpha < 0.5f) continue
+            val loc = IntArray(2)
+            pill.getLocationOnScreen(loc)
+            if (loc[1] in 0 until (density * 48).toInt()) {
+                observedPillTop = loc[1]
+                return
+            }
+        }
+    }
+
+    /**
+     * Where the expanded card's top edge goes: the same gap above the camera as the small island.
+     * Prefers the pill position seen on screen, then SystemUI's island margin, then the cutout.
+     */
+    private fun cardTopOnScreen(owner: View, cutout: android.graphics.Rect, density: Float): Float {
+        val limit = cutout.top.toFloat()
+        observedPillTop.takeIf { it in 0..cutout.top }?.let { return it.toFloat() }
+        val margin = runCatching {
+            (findMethod(owner.javaClass, "getIslandViewMarginTop")?.invoke(owner) as? Number)?.toInt()
+        }.getOrNull()
+        if (margin != null) {
+            val rootLoc = IntArray(2)
+            runCatching { owner.rootView.getLocationOnScreen(rootLoc) }
+            val top = margin + rootLoc[1]
+            if (top in 1..cutout.top) return top.toFloat()
+        }
+        return (limit - CAMERA_TOP_PAD_DP * density).coerceAtLeast(0f)
     }
 
     private fun restoreView(view: View) {
@@ -473,8 +512,7 @@ object ExpandedLayoutHook : BaseHook() {
         val margin = (CAMERA_MARGIN_DP * density + .5f).toInt()
         val cutout = cutoutTopRect(owner)
         val clearance = if (cutout != null) {
-            // Card top is CAMERA_TOP_PAD_DP above the cutout (see wrapCamera).
-            cutout.height() + (CAMERA_TOP_PAD_DP * density).toInt()
+            cutout.bottom - cardTopOnScreen(owner, cutout, density).toInt()
         } else {
             (FALLBACK_CAMERA_HEIGHT_DP * density + .5f).toInt()
         }
