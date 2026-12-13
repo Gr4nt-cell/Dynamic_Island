@@ -29,10 +29,20 @@ object NativeNotificationViews {
             notification.headsUpContentView?.let { return@runCatching it }
             val dark = darkContext(context)
             val builder = Notification.Builder.recoverBuilder(dark, notification)
+            // Inline reply needs the shade's RemoteInput field, which the island doesn't have, so
+            // reply buttons open the conversation instead of doing nothing.
+            notification.actions?.takeIf { actions -> actions.any { !it.remoteInputs.isNullOrEmpty() } }
+                ?.let { actions -> builder.setActions(*actions.map { replyOpensApp(it, notification) }.toTypedArray()) }
             builder.createHeadsUpContentView()
                 ?: builder.createBigContentView()
                 ?: builder.createContentView()
         }.getOrNull()
+    }
+
+    private fun replyOpensApp(action: Notification.Action, notification: Notification): Notification.Action {
+        if (action.remoteInputs.isNullOrEmpty()) return action
+        val target = notification.contentIntent ?: return action
+        return Notification.Action.Builder(action.getIcon(), action.title, target).build()
     }
 
     private fun darkContext(context: Context): Context {

@@ -529,6 +529,9 @@ object ExpandedLayoutHook : BaseHook() {
         val extra = if (supportedOverride != true && !supported(owner)) 0 else contentGapPx(owner, slot)
         if (extra <= 0) {
             restorePadding(slot)
+            if (supportedOverride == true || supported(owner)) {
+                liftFixedHeightContent(slot, (slot.layoutParams?.height ?: 0) > 0)
+            }
             return
         }
         val saved = originalPadding[slot] ?: run {
@@ -556,6 +559,7 @@ object ExpandedLayoutHook : BaseHook() {
         if (slot.paddingTop != top) {
             slot.setPadding(saved.left, top, saved.right, saved.bottom)
         }
+        liftFixedHeightContent(slot, params != null && params.height > 0)
     }
 
     /** Extra top padding for the expanded content: cutout clearance (camera wrap) + user gap. */
@@ -620,7 +624,33 @@ object ExpandedLayoutHook : BaseHook() {
     private const val FALLBACK_CAMERA_HEIGHT_DP = 28f
     private const val MAX_CAMERA_CLEARANCE_DP = 64f
 
+    private val liftedChildren = WeakHashMap<View, Float>()
+
+    /**
+     * Fixed-height cards (the media card) keep their bottom row at the card's bottom edge; lift
+     * their content a little so the playback controls sit higher.
+     */
+    private fun liftFixedHeightContent(slot: View, fixedHeight: Boolean) {
+        val child = (slot as? ViewGroup)?.takeIf { it.childCount > 0 }?.getChildAt(0) ?: return
+        if (!fixedHeight || !cameraWrap) {
+            liftedChildren.remove(child)?.let { child.translationY = it }
+            return
+        }
+        if (!liftedChildren.containsKey(child)) {
+            if (liftedChildren.size >= 32) return
+            liftedChildren[child] = child.translationY
+        }
+        val lift = MEDIA_CONTROLS_LIFT_DP * slot.resources.displayMetrics.density
+        val target = liftedChildren.getValue(child) - lift
+        if (child.translationY != target) child.translationY = target
+    }
+
+    private const val MEDIA_CONTROLS_LIFT_DP = 10f
+
     private fun restorePadding(slot: View) {
+        (slot as? ViewGroup)?.takeIf { it.childCount > 0 }?.getChildAt(0)?.let { child ->
+            liftedChildren.remove(child)?.let { child.translationY = it }
+        }
         naturalOffsets.remove(slot)
         fixedHeights.remove(slot)?.let { saved ->
             slot.layoutParams?.let { params ->
