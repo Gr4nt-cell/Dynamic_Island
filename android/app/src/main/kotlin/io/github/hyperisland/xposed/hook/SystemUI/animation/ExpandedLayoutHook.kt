@@ -360,7 +360,7 @@ object ExpandedLayoutHook : BaseHook() {
                 log(m) { "camera-wrap shift ${owner.javaClass.simpleName} slotTop=${loc[1]} target=$desiredTop" }
             }
         }
-        if (cameraShade) applyShade(slot, cutout, desiredTop, density) else removeShade(slot)
+        if (cameraShade) applyShade(slot, cutout, desiredTop, density) else { removeShade(slot); IslandSurface.restore(slot) }
         // With two islands the other pill can live in the same content view (small_island_view)
         // above the card; the shift would push it under the status bar, so fade it too.
         val small = runCatching {
@@ -437,79 +437,37 @@ object ExpandedLayoutHook : BaseHook() {
 
     // ── Black gradient over the camera area ──
 
-    private class Shade(val original: android.graphics.drawable.Drawable?, val drawable: CameraCoverDrawable)
+    private class Shade(val original: android.graphics.drawable.Drawable?, val drawable: IslandSurface.TopFadeDrawable)
     private val shades = WeakHashMap<View, Shade>()
+    private val cameraBands = WeakHashMap<View, Float>()
 
     /**
-     * Black oval centred on the front camera: solid over the lens, then fading gradually into
-     * the card's colour on every side, so it never runs edge to edge across the card.
+     * Camera cover, as in Grant's Island app: solid black across the camera band (card top down
+     * to just below the lens), then an eased fade. Coloured cards get the full island surface
+     * from [IslandSurface]; other cards get only the top fade drawn over them.
      */
     private fun applyShade(slot: View, cutout: android.graphics.Rect, cardTop: Float, density: Float) {
-        val loc = IntArray(2).also { slot.getLocationOnScreen(it) }
-        val lensRadius = (cutout.width() / 2f).coerceIn(6f * density, 20f * density)
-        val cx = cutout.exactCenterX() - loc[0]
-        val cy = (cutout.bottom - lensRadius) - cardTop
-        val solid = lensRadius + SHADE_SOLID_MARGIN_DP * density
-        val rx = solid + SHADE_FADE_X_DP * density
-        val ry = maxOf(solid + SHADE_FADE_Y_DP * density, cy + solid)
+        val band = (cutout.bottom - cardTop + CAMERA_BAND_MARGIN_DP * density).coerceAtLeast(0f)
+        if (cameraBands.size >= 64 && slot !in cameraBands) cameraBands.clear()
+        cameraBands[slot] = band
+        IslandSurface.update(slot, band, cardCornerRadius(slot, density))
+        if (IslandSurface.isActive(slot)) {
+            removeShade(slot)
+            return
+        }
         val existing = shades[slot]
         if (existing != null) {
-            existing.drawable.set(cx, cy, solid, rx, ry)
+            existing.drawable.band = band
             if (slot.foreground !== existing.drawable) slot.foreground = existing.drawable
             return
         }
         if (shades.size >= 32) return
-        val cover = CameraCoverDrawable().apply { set(cx, cy, solid, rx, ry) }
-        shades[slot] = Shade(slot.foreground, cover)
-        slot.foreground = cover
+        val fade = IslandSurface.TopFadeDrawable(band, density)
+        shades[slot] = Shade(slot.foreground, fade)
+        slot.foreground = fade
     }
 
-    private const val SHADE_SOLID_MARGIN_DP = 8f
-    private const val SHADE_FADE_X_DP = 56f
-    private const val SHADE_FADE_Y_DP = 22f
-
-    internal class CameraCoverDrawable : android.graphics.drawable.Drawable() {
-        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        private val matrix = android.graphics.Matrix()
-        private var cx = 0f
-        private var cy = 0f
-        private var solid = 0f
-        private var rx = 1f
-        private var ry = 1f
-
-        fun set(cx: Float, cy: Float, solid: Float, rx: Float, ry: Float) {
-            if (cx == this.cx && cy == this.cy && solid == this.solid && rx == this.rx && ry == this.ry) return
-            this.cx = cx; this.cy = cy; this.solid = solid; this.rx = rx; this.ry = ry
-            // Unit circle gradient, stretched into an ellipse. The solid core is kept round by
-            // using the smaller axis for the solid stop.
-            val f = (solid / minOf(rx, ry)).coerceIn(0f, .95f)
-            val rest = 1f - f
-            val shader = android.graphics.RadialGradient(
-                0f, 0f, 1f,
-                intArrayOf(
-                    0xFF000000.toInt(), 0xFF000000.toInt(), 0xD9000000.toInt(), 0x99000000.toInt(),
-                    0x55000000, 0x22000000, 0x08000000, 0x00000000,
-                ),
-                floatArrayOf(0f, f, f + rest * .15f, f + rest * .32f, f + rest * .5f, f + rest * .68f, f + rest * .85f, 1f),
-                android.graphics.Shader.TileMode.CLAMP,
-            )
-            matrix.reset()
-            matrix.setScale(rx, ry)
-            matrix.postTranslate(cx, cy)
-            shader.setLocalMatrix(matrix)
-            paint.shader = shader
-            invalidateSelf()
-        }
-
-        override fun draw(canvas: android.graphics.Canvas) {
-            canvas.drawOval(cx - rx, cy - ry, cx + rx, cy + ry, paint)
-        }
-
-        override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
-        override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter = filter; invalidateSelf() }
-        @Deprecated("Deprecated in Java")
-        override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
-    }
+    private const val CAMERA_BAND_MARGIN_DP = 4f
 
     /** The expanded card's corner radius, read from the nearest outline above [slot]. */
     private fun cardCornerRadius(slot: View, density: Float): Float {
@@ -736,63 +694,15 @@ object ExpandedLayoutHook : BaseHook() {
         originalPadding.remove(slot)?.let {
             slot.setPadding(it.left, it.top, it.right, it.bottom)
         }
-        filledBackgrounds.remove(slot)?.let { original ->
-            if (slot.background is FilledGap) slot.background = original.drawable
-        }
+        IslandSurface.restore(slot)
     }
 
-    private class SavedBackground(val drawable: android.graphics.drawable.Drawable?)
-    private class FilledGap(color: Int) : android.graphics.drawable.ColorDrawable(color)
-    private val filledBackgrounds = WeakHashMap<View, SavedBackground>()
-
-    /**
-     * Coloured cards (a green call notification, for example) paint their own background, so the
-     * gap added above them for the camera showed as a hard black band. Fill the gap with the
-     * card's colour; the camera cover's gradient then fades softly into it.
-     */
     private fun fillGapWithContentColor(slot: View) {
-        val color = (slot as? ViewGroup)?.takeIf { it.childCount > 0 }
-            ?.let { contentBackgroundColor(it.getChildAt(0), 0) }
-        val current = slot.background
-        if (color == null) {
-            if (current is FilledGap) {
-                slot.background = filledBackgrounds.remove(slot)?.drawable
-            }
-            return
-        }
-        if (current is FilledGap && current.color == color) return
-        if (current !is FilledGap) {
-            if (filledBackgrounds.size >= 32 && slot !in filledBackgrounds) return
-            filledBackgrounds[slot] = SavedBackground(current)
-        }
-        slot.background = FilledGap(color)
-    }
-
-    /** First opaque, non-black background colour near the top of [view]'s tree. */
-    private fun contentBackgroundColor(view: View, depth: Int): Int? {
-        if (view.visibility != View.VISIBLE || depth > 4) return null
-        val bg = view.background
-        val color = when (bg) {
-            is android.graphics.drawable.ColorDrawable -> bg.color
-            is android.graphics.drawable.GradientDrawable -> bg.color?.defaultColor
-            else -> null
-        }
-        if (color != null && android.graphics.Color.alpha(color) == 0xFF) {
-            val r = android.graphics.Color.red(color)
-            val g = android.graphics.Color.green(color)
-            val b = android.graphics.Color.blue(color)
-            // Black/near-black cards already match the island; leave them alone.
-            return if (maxOf(r, g, b) < 40) null else color
-        }
-        if (view is ViewGroup) {
-            for (i in 0 until minOf(view.childCount, 3)) {
-                val child = view.getChildAt(i)
-                // Only views that start at the top and span the card can stand for its colour.
-                if (child.top > 2 || child.width < view.width * 0.9f) continue
-                contentBackgroundColor(child, depth + 1)?.let { return it }
-            }
-        }
-        return null
+        if (!cameraWrap || !cameraShade) return IslandSurface.restore(slot)
+        val band = cameraBands[slot] ?: return
+        val density = slot.resources.displayMetrics.density
+        IslandSurface.update(slot, band, cardCornerRadius(slot, density))
+        if (IslandSurface.isActive(slot)) removeShade(slot)
     }
 
     /**
