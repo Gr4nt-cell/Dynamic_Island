@@ -322,7 +322,10 @@ object KeepIslandHook : BaseHook() {
 
     private fun refreshPrivacyOptions(refreshContent: Boolean) {
         val next = readPrivacyOptions()
-        val enabled = ConfigManager.getBoolean(PrivacyIslandOptions.ENABLED_KEY, false) &&
+        // Grant's build: no HyperIsland privacy island (the grey-logo pill shown while the
+        // camera or microphone is in use, e.g. during screen recording).
+        val enabled = !PRIVACY_ISLAND_DISABLED &&
+                ConfigManager.getBoolean(PrivacyIslandOptions.ENABLED_KEY, false) &&
                 !next.needsKeepIsland(ConfigManager.getBoolean(KEEP_ISLAND_MASTER_KEY, true))
         PrivacyDotOverlay.setGeometry(next.dotGeometry)
         if (next == privacyOptions.copy(dotGeometry = next.dotGeometry) && enabled == privacyEnabled) {
@@ -412,9 +415,11 @@ object KeepIslandHook : BaseHook() {
         privacyPhaseRunnable = null
     }
 
+    private const val PRIVACY_ISLAND_DISABLED = true
+
     private fun renderPrivacyTakeover(context: Context, expanded: Boolean, refreshContent: Boolean = true) {
         val categories = privacyAccess.categories
-        if (categories.isEmpty()) {
+        if (PRIVACY_ISLAND_DISABLED || categories.isEmpty()) {
             cancelPrivacyTakeover(restore = true)
             return
         }
