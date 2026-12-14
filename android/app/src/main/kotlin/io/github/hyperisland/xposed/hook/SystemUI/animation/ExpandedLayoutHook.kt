@@ -590,6 +590,7 @@ object ExpandedLayoutHook : BaseHook() {
         if (slot.paddingTop != top) {
             slot.setPadding(saved.left, top, saved.right, saved.bottom)
         }
+        fillGapWithContentColor(slot)
         liftFixedHeightContent(slot, (params != null && params.height > 0) || isMediaCard(owner))
     }
 
@@ -702,6 +703,63 @@ object ExpandedLayoutHook : BaseHook() {
         originalPadding.remove(slot)?.let {
             slot.setPadding(it.left, it.top, it.right, it.bottom)
         }
+        filledBackgrounds.remove(slot)?.let { original ->
+            if (slot.background is FilledGap) slot.background = original.drawable
+        }
+    }
+
+    private class SavedBackground(val drawable: android.graphics.drawable.Drawable?)
+    private class FilledGap(color: Int) : android.graphics.drawable.ColorDrawable(color)
+    private val filledBackgrounds = WeakHashMap<View, SavedBackground>()
+
+    /**
+     * Coloured cards (a green call notification, for example) paint their own background, so the
+     * gap added above them for the camera showed as a hard black band. Fill the gap with the
+     * card's colour; the camera cover's gradient then fades softly into it.
+     */
+    private fun fillGapWithContentColor(slot: View) {
+        val color = (slot as? ViewGroup)?.takeIf { it.childCount > 0 }
+            ?.let { contentBackgroundColor(it.getChildAt(0), 0) }
+        val current = slot.background
+        if (color == null) {
+            if (current is FilledGap) {
+                slot.background = filledBackgrounds.remove(slot)?.drawable
+            }
+            return
+        }
+        if (current is FilledGap && current.color == color) return
+        if (current !is FilledGap) {
+            if (filledBackgrounds.size >= 32 && slot !in filledBackgrounds) return
+            filledBackgrounds[slot] = SavedBackground(current)
+        }
+        slot.background = FilledGap(color)
+    }
+
+    /** First opaque, non-black background colour near the top of [view]'s tree. */
+    private fun contentBackgroundColor(view: View, depth: Int): Int? {
+        if (view.visibility != View.VISIBLE || depth > 4) return null
+        val bg = view.background
+        val color = when (bg) {
+            is android.graphics.drawable.ColorDrawable -> bg.color
+            is android.graphics.drawable.GradientDrawable -> bg.color?.defaultColor
+            else -> null
+        }
+        if (color != null && android.graphics.Color.alpha(color) == 0xFF) {
+            val r = android.graphics.Color.red(color)
+            val g = android.graphics.Color.green(color)
+            val b = android.graphics.Color.blue(color)
+            // Black/near-black cards already match the island; leave them alone.
+            return if (maxOf(r, g, b) < 40) null else color
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until minOf(view.childCount, 3)) {
+                val child = view.getChildAt(i)
+                // Only views that start at the top and span the card can stand for its colour.
+                if (child.top > 2 || child.width < view.width * 0.9f) continue
+                contentBackgroundColor(child, depth + 1)?.let { return it }
+            }
+        }
+        return null
     }
 
     /**
