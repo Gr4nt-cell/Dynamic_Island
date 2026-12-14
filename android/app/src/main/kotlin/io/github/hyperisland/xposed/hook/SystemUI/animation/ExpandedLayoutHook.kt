@@ -437,43 +437,78 @@ object ExpandedLayoutHook : BaseHook() {
 
     // ── Black gradient over the camera area ──
 
-    private class Shade(val original: android.graphics.drawable.Drawable?, val drawable: android.graphics.drawable.LayerDrawable, var height: Int)
+    private class Shade(val original: android.graphics.drawable.Drawable?, val drawable: CameraCoverDrawable)
     private val shades = WeakHashMap<View, Shade>()
 
+    /**
+     * Black oval centred on the front camera: solid over the lens, then fading gradually into
+     * the card's colour on every side, so it never runs edge to edge across the card.
+     */
     private fun applyShade(slot: View, cutout: android.graphics.Rect, cardTop: Float, density: Float) {
-        // Solid black over the lens, then a long eased fade so there is no visible edge. The top
-        // corners follow the card's own rounding so the cover never pokes out as square corners.
-        val solid = ((cutout.bottom - cardTop) * SHADE_SOLID_FRACTION).toInt().coerceAtLeast(0)
-        val height = (solid + SHADE_FADE_DP * density).toInt().coerceAtLeast(1)
+        val loc = IntArray(2).also { slot.getLocationOnScreen(it) }
+        val lensRadius = (cutout.width() / 2f).coerceIn(6f * density, 20f * density)
+        val cx = cutout.exactCenterX() - loc[0]
+        val cy = (cutout.bottom - lensRadius) - cardTop
+        val solid = lensRadius + SHADE_SOLID_MARGIN_DP * density
+        val rx = solid + SHADE_FADE_X_DP * density
+        val ry = maxOf(solid + SHADE_FADE_Y_DP * density, cy + solid)
         val existing = shades[slot]
         if (existing != null) {
-            if (existing.height != height) {
-                existing.drawable.setLayerHeight(0, height)
-                existing.height = height
-            }
+            existing.drawable.set(cx, cy, solid, rx, ry)
             if (slot.foreground !== existing.drawable) slot.foreground = existing.drawable
             return
         }
         if (shades.size >= 32) return
-        val f = solid.toFloat() / height
-        val rest = 1f - f
-        val stops = floatArrayOf(0f, f, f + rest * .2f, f + rest * .4f, f + rest * .6f, f + rest * .8f, 1f)
-        val colors = intArrayOf(
-            0xFF000000.toInt(), 0xFF000000.toInt(), 0xC8000000.toInt(), 0x80000000.toInt(),
-            0x40000000, 0x14000000, 0x00000000,
-        )
-        val radius = cardCornerRadius(slot, density)
-        val gradient = android.graphics.drawable.GradientDrawable().apply {
-            orientation = android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM
-            setColors(colors, stops)
-            cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
+        val cover = CameraCoverDrawable().apply { set(cx, cy, solid, rx, ry) }
+        shades[slot] = Shade(slot.foreground, cover)
+        slot.foreground = cover
+    }
+
+    private const val SHADE_SOLID_MARGIN_DP = 8f
+    private const val SHADE_FADE_X_DP = 56f
+    private const val SHADE_FADE_Y_DP = 22f
+
+    internal class CameraCoverDrawable : android.graphics.drawable.Drawable() {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        private val matrix = android.graphics.Matrix()
+        private var cx = 0f
+        private var cy = 0f
+        private var solid = 0f
+        private var rx = 1f
+        private var ry = 1f
+
+        fun set(cx: Float, cy: Float, solid: Float, rx: Float, ry: Float) {
+            if (cx == this.cx && cy == this.cy && solid == this.solid && rx == this.rx && ry == this.ry) return
+            this.cx = cx; this.cy = cy; this.solid = solid; this.rx = rx; this.ry = ry
+            // Unit circle gradient, stretched into an ellipse. The solid core is kept round by
+            // using the smaller axis for the solid stop.
+            val f = (solid / minOf(rx, ry)).coerceIn(0f, .95f)
+            val rest = 1f - f
+            val shader = android.graphics.RadialGradient(
+                0f, 0f, 1f,
+                intArrayOf(
+                    0xFF000000.toInt(), 0xFF000000.toInt(), 0xD9000000.toInt(), 0x99000000.toInt(),
+                    0x55000000, 0x22000000, 0x08000000, 0x00000000,
+                ),
+                floatArrayOf(0f, f, f + rest * .15f, f + rest * .32f, f + rest * .5f, f + rest * .68f, f + rest * .85f, 1f),
+                android.graphics.Shader.TileMode.CLAMP,
+            )
+            matrix.reset()
+            matrix.setScale(rx, ry)
+            matrix.postTranslate(cx, cy)
+            shader.setLocalMatrix(matrix)
+            paint.shader = shader
+            invalidateSelf()
         }
-        val layer = android.graphics.drawable.LayerDrawable(arrayOf(gradient)).apply {
-            setLayerGravity(0, android.view.Gravity.TOP or android.view.Gravity.FILL_HORIZONTAL)
-            setLayerHeight(0, height)
+
+        override fun draw(canvas: android.graphics.Canvas) {
+            canvas.drawOval(cx - rx, cy - ry, cx + rx, cy + ry, paint)
         }
-        shades[slot] = Shade(slot.foreground, layer, height)
-        slot.foreground = layer
+
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
+        override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter = filter; invalidateSelf() }
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
     }
 
     /** The expanded card's corner radius, read from the nearest outline above [slot]. */
@@ -495,8 +530,6 @@ object ExpandedLayoutHook : BaseHook() {
     }
 
     private const val SHADE_FALLBACK_RADIUS_DP = 30f
-    private const val SHADE_SOLID_FRACTION = 0.45f
-    private const val SHADE_FADE_DP = 26f
 
     private fun removeShade(slot: View) {
         val shade = shades.remove(slot) ?: return
